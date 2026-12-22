@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:cache",
+  "input": {
+    "type": "flmc:tectonic_field",
+    "field": "humid_karst_mask"
+  }
+}
