@@ -1,0 +1,27 @@
+# Gradle & Build Outputs
+.gradle/
+build/
+out/
+
+# Minecraft Dev Runtime & Logs
+run/
+logs/
+crash-reports/
+*.log
+hs_err_pid*
+replay_pid*
+
+# Keep Gradle Wrapper JAR tracked!
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+
+# IDEs & OS Temp Files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
