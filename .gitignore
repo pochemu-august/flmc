@@ -5,6 +5,7 @@ out/
 
 # Minecraft Dev Runtime & Logs
 run/
+config/
 logs/
 crash-reports/
 *.log
