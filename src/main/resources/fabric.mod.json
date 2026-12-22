@@ -5,8 +5,13 @@
   "name": "FLMC: Tectonic Overworld",
   "description": "Independent clean-room tectonic Overworld generation for Minecraft 26.4.1 (Fabric): continents, deep oceans, mountain fold belts with wide foothills, stratovolcanoes with sulfur caves & hot springs, orographic rain shadow, karst formations, glacial river valleys, and inland lakes.",
   "authors": [
-    "<YOUR_NAME>"
+    "pochemu-august"
   ],
+  "contact": {
+    "homepage": "https://github.com/pochemu-august/flmc",
+    "sources": "https://github.com/pochemu-august/flmc",
+    "issues": "https://github.com/pochemu-august/flmc/issues"
+  },
   "license": "MIT",
   "icon": "assets/flmc/icon.png",
   "environment": "*",
