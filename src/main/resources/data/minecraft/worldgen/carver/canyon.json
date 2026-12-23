@@ -1,0 +1,40 @@
+{
+  "type": "minecraft:canyon",
+  "probability": 0.004,
+  "shape": {
+    "distance_factor": {
+      "type": "minecraft:uniform",
+      "max_exclusive": 1.0,
+      "min_inclusive": 0.75
+    },
+    "horizontal_radius_factor": {
+      "type": "minecraft:uniform",
+      "max_exclusive": 1.0,
+      "min_inclusive": 0.75
+    },
+    "thickness": {
+      "type": "minecraft:trapezoid",
+      "max": 4.5,
+      "min": 0.0,
+      "plateau": 1.5
+    },
+    "vertical_radius_center_factor": 0.0,
+    "vertical_radius_default_factor": 1.0,
+    "width_smoothness": 3,
+    "y_scale": 2.4
+  },
+  "vertical_rotation": {
+    "type": "minecraft:uniform",
+    "max_exclusive": 0.125,
+    "min_inclusive": -0.125
+  },
+  "y": {
+    "type": "minecraft:uniform",
+    "max_inclusive": {
+      "absolute": 28
+    },
+    "min_inclusive": {
+      "absolute": -24
+    }
+  }
+}

@@ -11,7 +11,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.4.1-2ea44f?logo=minecraft&logoColor=white)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric_Loader-0.20.1%2B-dbd0b4?logo=fabric&logoColor=black)](https://fabricmc.net/)
 [![Java](https://img.shields.io/badge/Java-25%2B-ed8b00?logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Version](https://img.shields.io/badge/Version-1.0.1%2B26.4.1-4b8bbe)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.0.2%2B26.4.1-4b8bbe)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
@@ -41,8 +41,8 @@
 - **Fabric API:** `0.170.1+26.4.1` (или новее для линейки `26.4.x`)
 
 ### Установка
-1. Скачайте файл **`flmc-1.0.1+26.4.1.jar`** из раздела [Releases](https://github.com/pochemu-august/flmc/releases) *(архив `-sources.jar` устанавливать не нужно)*.
-2. Поместите `flmc-1.0.1+26.4.1.jar` и `fabric-api` в папку `.minecraft/mods`.
+1. Скачайте файл **`flmc-1.0.2+26.4.1.jar`** из раздела [Releases](https://github.com/pochemu-august/flmc/releases) *(архив `-sources.jar` устанавливать не нужно)*.
+2. Поместите `flmc-1.0.2+26.4.1.jar` и `fabric-api` в папку `.minecraft/mods`.
 3. Запустите Minecraft `26.4.1` (Fabric) и **создайте новый мир** (тип мира *По умолчанию / Default*) — тектоническая генерация включится автоматически.
 
 ## Конфигурация (`config/flmc.json`)
@@ -54,20 +54,21 @@
 | `continentScale` | `1.0` | `0.4 – 4.0` | Горизонтальный масштаб континентов и океанов |
 | `climateScale` | `1.0` | `0.4 – 4.0` | Горизонтальный масштаб температурных и влажностных зон |
 | `mountainHeightScale` | `1.0` | `0.35 – 1.6` | Множитель высоты предгорий и горных хребтов |
-| `maxMountainElevation` | `236.0` | `140.0 – 280.0` | Мягкий верхний предел высоты горных пиков (координата Y) |
+| `maxMountainElevation` | `232.0` | `140.0 – 280.0` | Мягкий верхний предел высоты горных пиков (координата Y) |
 | `enableVolcanoes` | `true` | `true / false` | Включает стратовулканы, кальдеры и серные пещеры под ними |
 | `volcanoFrequency` | `1.0` | `0.1 – 2.5` | Относительная частота появления стратовулканов |
 | `enableSulfurHotSprings` | `true` | `true / false` | Включает поверхностные серные источники и гейзеры у вулканов |
 | `enableKarst` | `true` | `true / false` | Включает столовые плато и прибрежные карстовые холмы |
 | `karstIntensity` | `1.0` | `0.1 – 1.6` | Множитель высоты карстовых форм рельефа |
+| `disableVanillaBadlandsPillars` | `true` | `true / false` | Отключает тонкие ванильные терракотовые столбы в `eroded_badlands` |
 | `enableRainShadow` | `true` | `true / false` | Включает расчёт орографической дождевой тени |
 | `rainShadowStrength` | `1.0` | `0.0 – 2.0` | Сила эффекта дождевой тени |
 | `riverScale` | `1.0` | `0.5 – 3.0` | Масштаб расстояния между крупными речными артериями |
 | `lakeFrequency` | `1.0` | `0.0 – 2.0` | Частота генерации крупных внутренних озёр с островами |
 | `restrictStructuresToFlatTerrain` | `true` | `true / false` | Запрещает спавн деревень/аванпостов/храмов на крутых склонах и в горах |
-| `maxStructureElevation` | `118` | `80 – 220` | Максимальная высота Y для спавна наземных структур |
-| `maxStructureInnerSlopeDelta` | `5` | `2 – 16` | Макс. перепад высот в центральном ядре структуры (`28×28`) |
-| `maxStructureOuterSlopeDelta` | `10` | `4 – 24` | Макс. перепад высот по внешнему контуру структуры (`56×56`) |
+| `maxStructureElevation` | `116` | `80 – 220` | Максимальная высота Y для спавна наземных структур |
+| `maxStructureAdjacentStepDelta` | `3` | `2 – 8` | Макс. перепад высот между соседними точками (шаг 7 блоков) |
+| `maxStructureOuterSlopeDelta` | `9` | `4 – 20` | Макс. перепад высот по всей сетке `56×56` структуры |
 
 ## Совместимость
 
@@ -85,7 +86,7 @@
 ./gradlew clean build
 ```
 
-- Собранный файл мода: `build/libs/flmc-1.0.1+26.4.1.jar`
+- Собранный файл мода: `build/libs/flmc-1.0.2+26.4.1.jar`
 - Интеграционный набор JUnit 5 (`FlmcWorldgenTest`) загружает реестры через реальный `RegistryDataLoader` Minecraft `26.4.1`, валидирует все JSON-схемы формата `129`, проверяет диапазон высот гор, сканирует более `140 000` океанических точек на отсутствие вертикальных столбов, проверяет координаты до `±29 999 984` и тестирует детерминированность в `8` параллельных потоках.
 
 ## История изменений

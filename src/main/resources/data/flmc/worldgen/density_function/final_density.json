@@ -33,100 +33,81 @@
                 },
                 "first": -0.09,
                 "second": {
-                  "type": "minecraft:range_choice",
-                  "input": "flmc:terrain_3d",
-                  "min_inclusive": -1000000.0,
-                  "max_exclusive": 1.15,
-                  "when_in_range": {
-                    "type": "minecraft:min",
-                    "left": "flmc:terrain_3d",
+                  "type": "minecraft:min",
+                  "left": "flmc:terrain_3d",
+                  "right": {
+                    "type": "minecraft:add",
+                    "left": "flmc:cave_roof_seal",
                     "right": {
-                      "type": "minecraft:mul",
-                      "left": {
-                        "type": "minecraft:add",
-                        "left": "minecraft:overworld/caves/entrances",
-                        "right": "flmc:cave_roof_seal"
-                      },
-                      "right": 5.0
-                    }
-                  },
-                  "when_out_of_range": {
-                    "type": "minecraft:max",
-                    "left": {
-                      "type": "minecraft:min",
+                      "type": "minecraft:max",
                       "left": {
                         "type": "minecraft:min",
                         "left": {
-                          "type": "minecraft:add",
+                          "type": "minecraft:min",
                           "left": {
-                            "type": "minecraft:mul",
-                            "left": {
-                              "type": "minecraft:square",
-                              "input": {
-                                "type": "minecraft:noise",
-                                "noise": "minecraft:cave_layer",
-                                "xz_scale": 0.85,
-                                "y_scale": 6.5
-                              }
-                            },
-                            "right": 3.6
-                          },
-                          "right": {
                             "type": "minecraft:add",
                             "left": {
-                              "type": "minecraft:clamp",
-                              "input": {
-                                "type": "minecraft:add",
-                                "left": {
+                              "type": "minecraft:mul",
+                              "left": {
+                                "type": "minecraft:square",
+                                "input": {
                                   "type": "minecraft:noise",
-                                  "noise": "minecraft:cave_cheese",
-                                  "xz_scale": 0.72,
-                                  "y_scale": 0.56
-                                },
-                                "right": 0.22
+                                  "noise": "minecraft:cave_layer",
+                                  "xz_scale": 0.85,
+                                  "y_scale": 6.5
+                                }
                               },
-                              "min": -1.0,
-                              "max": 1.0
+                              "right": 3.6
                             },
                             "right": {
-                              "type": "minecraft:clamp",
-                              "input": {
-                                "type": "minecraft:add",
-                                "left": {
-                                  "type": "minecraft:mul",
-                                  "left": "flmc:terrain_3d",
-                                  "right": -0.45
+                              "type": "minecraft:add",
+                              "left": {
+                                "type": "minecraft:clamp",
+                                "input": {
+                                  "type": "minecraft:add",
+                                  "left": {
+                                    "type": "minecraft:noise",
+                                    "noise": "minecraft:cave_cheese",
+                                    "xz_scale": 0.72,
+                                    "y_scale": 0.56
+                                  },
+                                  "right": 0.24
                                 },
-                                "right": 1.25
+                                "min": -1.0,
+                                "max": 1.0
                               },
-                              "min": 0.0,
-                              "max": 0.45
+                              "right": {
+                                "type": "minecraft:clamp",
+                                "input": {
+                                  "type": "minecraft:add",
+                                  "left": {
+                                    "type": "minecraft:mul",
+                                    "left": "flmc:terrain_3d",
+                                    "right": -0.50
+                                  },
+                                  "right": 1.40
+                                },
+                                "min": 0.0,
+                                "max": 0.65
+                              }
                             }
-                          }
+                          },
+                          "right": "minecraft:overworld/caves/entrances"
                         },
                         "right": {
                           "type": "minecraft:add",
-                          "left": "minecraft:overworld/caves/entrances",
-                          "right": "flmc:cave_roof_seal"
+                          "left": "minecraft:overworld/caves/spaghetti_2d",
+                          "right": "minecraft:overworld/caves/spaghetti_roughness_function"
                         }
                       },
                       "right": {
-                        "type": "minecraft:add",
-                        "left": "minecraft:overworld/caves/spaghetti_2d",
-                        "right": {
-                          "type": "minecraft:add",
-                          "left": "minecraft:overworld/caves/spaghetti_roughness_function",
-                          "right": "flmc:cave_roof_seal"
-                        }
+                        "type": "minecraft:range_choice",
+                        "input": "minecraft:overworld/caves/pillars",
+                        "min_inclusive": -1000000.0,
+                        "max_exclusive": 0.03,
+                        "when_in_range": -1000000.0,
+                        "when_out_of_range": "minecraft:overworld/caves/pillars"
                       }
-                    },
-                    "right": {
-                      "type": "minecraft:range_choice",
-                      "input": "minecraft:overworld/caves/pillars",
-                      "min_inclusive": -1000000.0,
-                      "max_exclusive": 0.03,
-                      "when_in_range": -1000000.0,
-                      "when_out_of_range": "minecraft:overworld/caves/pillars"
                     }
                   }
                 }

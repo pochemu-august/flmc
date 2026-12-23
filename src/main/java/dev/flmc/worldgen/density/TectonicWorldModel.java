@@ -11,30 +11,25 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Thread-safe, seed-deterministic tectonic and hydrological Overworld terrain model for Minecraft 26.4.1.
+ * Thread-safe, strictly continuous multi-scale tectonic, erosional, and hydrological Overworld terrain model
+ * for Minecraft 26.4.1.
  * <p>
- * All noise samplers are immutable once constructed from {@link DensityFunction.CompileContext}, and per-column
- * 2D results are cached in a fixed-size, zero-reference {@link ThreadLocal} primitive table for lock-free
- * multi-threaded chunk generation (including C2ME).
+ * Combines macro-scale tectonic plates, fold-belt mountains, stratovolcanoes, rain shadow, and drainage networks
+ * with mesoscale and microscale multi-octave erosion detail — using zero piecewise step branches so hillsides
+ * never exhibit sudden vertical cuts, flat contour saucers, or arbitrary biome phase shifts.
  */
 public final class TectonicWorldModel {
 	public static final float SEA_LEVEL = 63.0f;
 
-	/**
-	 * Matches Minecraft's native quart-coordinate input scale (0.25 blocks^-1) so octave wavelengths span
-	 * realistic multi-hundred-block landforms without steep high-frequency spikes or ocean pillars.
-	 */
-	private static final double QUART_SCALE = 0.25;
-
 	private static final float MIN_WORLD_SURFACE_Y = -36.0f;
 	private static final float MAX_WORLD_SURFACE_Y = 256.0f;
 	private static final float PRELIMINARY_SURFACE_OFFSET = 4.0f;
-	private static final float TERRAIN_VERTICAL_DENSITY_SCALE = 1.0f / 32.0f;
+	private static final float TERRAIN_VERTICAL_DENSITY_SCALE = 1.0f / 28.0f;
 
-	private static final double PLATE_WARP_AMPLITUDE_QUARTS = 36.0;
-	private static final double MOUNTAIN_WARP_AMPLITUDE_QUARTS = 24.0;
-	private static final double RIVER_WARP_MACRO_QUARTS = 42.0;
-	private static final double RIVER_WARP_MEANDER_QUARTS = 8.0;
+	private static final double PLATE_WARP_BLOCKS = 120.0;
+	private static final double MOUNTAIN_WARP_BLOCKS = 85.0;
+	private static final double RIVER_WARP_MACRO_BLOCKS = 145.0;
+	private static final double RIVER_WARP_MEANDER_BLOCKS = 28.0;
 
 	private static final int L1_CACHE_SLOTS = 512;
 	private static final int L1_CACHE_MASK = L1_CACHE_SLOTS - 1;
@@ -54,39 +49,45 @@ public final class TectonicWorldModel {
 	private final long modelId;
 	private final long volcanoSeed;
 
-	// Tectonic plates & bathymetry
+	// Macro plate tectonics & oceanic island shield plateaus
 	private final Noise warpXNoise;
 	private final Noise warpZNoise;
 	private final Noise macroContinentNoise;
 	private final Noise regionalContinentNoise;
 	private final Noise islandSwellNoise;
-	private final Noise inlandUndulationNoise;
 	private final Noise coastalCliffNoise;
 
-	// Fold-belt mountains, broad foothills, and regional prominence
+	// Multi-octave plains, hillocks, badlands gullies, and erosional detail (eliminates flat contour saucers!)
+	private final Noise rollingHillsNoise;
+	private final Noise mesoscaleDetailNoise;
+	private final Noise erosionGullyNoise;
+	private final Noise microSurfaceNoise;
+
+	// Fold-belt mountains, broad foothills, rocky ridgelines, spurs, and talus
 	private final Noise mountainBeltNoise;
 	private final Noise mountainProminenceNoise;
 	private final Noise mountainRidgePrimary;
 	private final Noise mountainRidgeSecondary;
 	private final Noise mountainSpurNoise;
+	private final Noise mountainErosionNoise;
 	private final Noise foothillsNoise;
 
-	// Stratovolcano radial gully modulation
+	// Stratovolcano radial pyroclastic gullies
 	private final Noise volcanoRadialNoise;
 
-	// Synoptic wind & climate zones
+	// Synoptic wind & regional climate (exact same block coordinate frame as terrain!)
 	private final Noise windAngleNoise;
 	private final Noise temperatureMacroNoise;
 	private final Noise temperatureDetailNoise;
 	private final Noise humidityMacroNoise;
 	private final Noise humidityDetailNoise;
 
-	// Karst provinces (inland mesas & shallow-bay limestone hills)
+	// Karst provinces (broad flat-topped inland mesas & rounded coastal limestone hills — zero thin pillars)
 	private final Noise karstProvinceNoise;
 	private final Noise mesaCaprockNoise;
 	private final Noise coastalKarstHillNoise;
 
-	// Hydrology (rivers, glacial troughs, lakes with islands, lowland swamps)
+	// Hydrology (continuous rivers, glacial U-troughs, lakes with islands, lowland swamps)
 	private final Noise riverWarpXNoise;
 	private final Noise riverWarpZNoise;
 	private final Noise riverNetworkNoise;
@@ -94,7 +95,7 @@ public final class TectonicWorldModel {
 	private final Noise lakeIslandNoise;
 	private final Noise swampBasinNoise;
 
-	// Subtle 3D rock ledges & rare surface cave mouths
+	// 3D crags/overhangs on steep cliffs & rare mountain/karst cave mouths
 	private final Noise cliff3DNoise;
 	private final Noise caveMouthGateNoise;
 
@@ -106,42 +107,55 @@ public final class TectonicWorldModel {
 		RandomSource vRand = ctx.createRandom(Identifier.fromNamespaceAndPath("flmc", "volcano_cells"));
 		this.volcanoSeed = vRand.nextLong();
 
-		this.warpXNoise = createNoise(ctx, "warp_x", -9, 1.0, 0.5);
-		this.warpZNoise = createNoise(ctx, "warp_z", -9, 1.0, 0.5);
-		this.macroContinentNoise = createNoise(ctx, "continent_macro", -10, 1.4, 1.0, 0.65, 0.35);
-		this.regionalContinentNoise = createNoise(ctx, "continent_regional", -8, 1.0, 0.6, 0.3);
-		// Broad 2-octave submarine plateau swell so ocean islands always have wide conical underwater shelves (never pillars)
-		this.islandSwellNoise = createNoise(ctx, "island_swell", -8, 1.0, 0.45);
-		this.inlandUndulationNoise = createNoise(ctx, "inland_undulation", -7, 1.0, 0.45);
-		this.coastalCliffNoise = createNoise(ctx, "coastal_cliffs", -8, 1.0, 0.5);
+		// Macro tectonic warp (wavelength ~ 1500-2400 blocks, warp 120 blocks -> strictly non-folding Jacobian < 0.25)
+		this.warpXNoise = createNoise(ctx, "warp_x", -10, 1.0, 0.55, 0.25);
+		this.warpZNoise = createNoise(ctx, "warp_z", -10, 1.0, 0.55, 0.25);
 
-		this.mountainBeltNoise = createNoise(ctx, "mountain_belt", -9, 1.2, 0.75, 0.35);
-		this.mountainProminenceNoise = createNoise(ctx, "mountain_prominence", -10, 1.0, 0.5);
-		this.mountainRidgePrimary = createNoise(ctx, "mountain_ridge_a", -7, 1.0, 0.48);
-		this.mountainRidgeSecondary = createNoise(ctx, "mountain_ridge_b", -6, 1.0, 0.42);
-		this.mountainSpurNoise = createNoise(ctx, "mountain_spur", -5, 1.0, 0.35);
-		this.foothillsNoise = createNoise(ctx, "foothills", -7, 1.0, 0.5);
+		// Continents (~2800-4500 blocks) & peninsulas (~700-1200 blocks) + smooth submarine island shields (~600 blocks)
+		this.macroContinentNoise = createNoise(ctx, "continent_macro", -11, 1.4, 1.05, 0.7, 0.4, 0.2);
+		this.regionalContinentNoise = createNoise(ctx, "continent_regional", -9, 1.0, 0.65, 0.35, 0.18);
+		this.islandSwellNoise = createNoise(ctx, "island_swell", -9, 1.0, 0.45);
+		this.coastalCliffNoise = createNoise(ctx, "coastal_cliffs", -9, 1.0, 0.55, 0.25);
 
-		this.volcanoRadialNoise = createNoise(ctx, "volcano_radial", -6, 1.0, 0.45);
+		// Multi-octave landform & erosion detail across 250 -> 120 -> 55 -> 24 -> 14 block scales!
+		this.rollingHillsNoise = createNoise(ctx, "rolling_hills", -8, 1.0, 0.65, 0.38, 0.20);
+		this.mesoscaleDetailNoise = createNoise(ctx, "mesoscale_detail", -6, 1.0, 0.60, 0.32, 0.16);
+		this.erosionGullyNoise = createNoise(ctx, "erosion_gully", -6, 1.0, 0.55, 0.28);
+		this.microSurfaceNoise = createNoise(ctx, "micro_surface", -4, 1.0, 0.45);
 
-		this.windAngleNoise = createNoise(ctx, "wind_angle", -11, 1.0, 0.4);
-		this.temperatureMacroNoise = createNoise(ctx, "temperature_macro", -10, 1.5, 0.75, 0.35);
-		this.temperatureDetailNoise = createNoise(ctx, "temperature_detail", -7, 1.0, 0.35);
-		this.humidityMacroNoise = createNoise(ctx, "humidity_macro", -10, 1.4, 0.8, 0.35);
-		this.humidityDetailNoise = createNoise(ctx, "humidity_detail", -7, 1.0, 0.4);
+		// Expressive multi-octave mountain chains, craggy ridges, spurs, and erosional valleys
+		this.mountainBeltNoise = createNoise(ctx, "mountain_belt", -10, 1.25, 0.80, 0.42);
+		this.mountainProminenceNoise = createNoise(ctx, "mountain_prominence", -11, 1.0, 0.5);
+		this.mountainRidgePrimary = createNoise(ctx, "mountain_ridge_a", -8, 1.0, 0.55, 0.28);
+		this.mountainRidgeSecondary = createNoise(ctx, "mountain_ridge_b", -7, 1.0, 0.52, 0.26);
+		this.mountainSpurNoise = createNoise(ctx, "mountain_spur", -6, 1.0, 0.50, 0.24);
+		this.mountainErosionNoise = createNoise(ctx, "mountain_erosion", -5, 1.0, 0.48);
+		this.foothillsNoise = createNoise(ctx, "foothills", -7, 1.0, 0.60, 0.32, 0.16);
 
-		this.karstProvinceNoise = createNoise(ctx, "karst_province", -9, 1.2, 0.6);
-		this.mesaCaprockNoise = createNoise(ctx, "karst_mesa", -6, 1.0, 0.5);
-		this.coastalKarstHillNoise = createNoise(ctx, "karst_coastal_hills", -6, 1.0, 0.45);
+		this.volcanoRadialNoise = createNoise(ctx, "volcano_radial", -6, 1.0, 0.55, 0.25);
 
-		this.riverWarpXNoise = createNoise(ctx, "river_warp_x", -9, 1.0, 0.5);
-		this.riverWarpZNoise = createNoise(ctx, "river_warp_z", -9, 1.0, 0.5);
-		this.riverNetworkNoise = createNoise(ctx, "river_network", -9, 1.2, 0.3);
-		this.lakeBasinNoise = createNoise(ctx, "lake_basin", -8, 1.1, 0.5);
-		this.lakeIslandNoise = createNoise(ctx, "lake_islands", -6, 1.0, 0.45);
-		this.swampBasinNoise = createNoise(ctx, "swamp_basin", -8, 1.1, 0.5);
+		// Climate in exact block coordinates (~2600-4000 block zones with natural 150-300 block organic borders)
+		this.windAngleNoise = createNoise(ctx, "wind_angle", -12, 1.0, 0.45);
+		this.temperatureMacroNoise = createNoise(ctx, "temperature_macro", -11, 1.5, 0.85, 0.42, 0.20);
+		this.temperatureDetailNoise = createNoise(ctx, "temperature_detail", -8, 1.0, 0.50, 0.25);
+		this.humidityMacroNoise = createNoise(ctx, "humidity_macro", -11, 1.4, 0.85, 0.45, 0.22);
+		this.humidityDetailNoise = createNoise(ctx, "humidity_detail", -8, 1.0, 0.55, 0.28);
 
-		this.cliff3DNoise = createNoise(ctx, "cliff_3d", -6, 1.0, 0.4);
+		// Broad karst mesas & coastal limestone hills (~160-320 block widths, zero thin pillars!)
+		this.karstProvinceNoise = createNoise(ctx, "karst_province", -10, 1.2, 0.65);
+		this.mesaCaprockNoise = createNoise(ctx, "karst_mesa", -7, 1.0, 0.48);
+		this.coastalKarstHillNoise = createNoise(ctx, "karst_coastal_hills", -7, 1.0, 0.45);
+
+		// Hydrology (~1600-block major river basins)
+		this.riverWarpXNoise = createNoise(ctx, "river_warp_x", -10, 1.0, 0.55, 0.25);
+		this.riverWarpZNoise = createNoise(ctx, "river_warp_z", -10, 1.0, 0.55, 0.25);
+		this.riverNetworkNoise = createNoise(ctx, "river_network", -10, 1.25, 0.32);
+		this.lakeBasinNoise = createNoise(ctx, "lake_basin", -9, 1.1, 0.55);
+		this.lakeIslandNoise = createNoise(ctx, "lake_islands", -7, 1.0, 0.50, 0.22);
+		this.swampBasinNoise = createNoise(ctx, "swamp_basin", -9, 1.1, 0.55);
+
+		// 3D rocky crags on cliffs & rare mountain cave mouths
+		this.cliff3DNoise = createNoise(ctx, "cliff_3d", -5, 1.0, 0.52, 0.24);
 		this.caveMouthGateNoise = createNoise(ctx, "cave_mouth_gate", -7, 1.1, 0.5);
 	}
 
@@ -177,54 +191,42 @@ public final class TectonicWorldModel {
 		return col;
 	}
 
-	/**
-	 * Evaluates macro continentalness without small islands (used to classify continental vs oceanic tectonic settings).
-	 */
 	private float sampleMacroPlateField(double blockX, double blockZ, float invContScale) {
-		double qx = blockX * QUART_SCALE * invContScale;
-		double qz = blockZ * QUART_SCALE * invContScale;
-		double wx = qx + this.warpXNoise.get(qx * 0.45, qz * 0.45) * PLATE_WARP_AMPLITUDE_QUARTS;
-		double wz = qz + this.warpZNoise.get(qx * 0.45, qz * 0.45) * PLATE_WARP_AMPLITUDE_QUARTS;
+		double sx = blockX * invContScale;
+		double sz = blockZ * invContScale;
+		double wx = sx + this.warpXNoise.get(sx * 0.55, sz * 0.55) * PLATE_WARP_BLOCKS;
+		double wz = sz + this.warpZNoise.get(sx * 0.55, sz * 0.55) * PLATE_WARP_BLOCKS;
 
 		float macro = this.macroContinentNoise.get(wx * 0.55, wz * 0.55);
-		float regional = this.regionalContinentNoise.get(wx * 0.65, wz * 0.65);
-		return GeoMath.clampFinite(macro * 0.82f + regional * 0.28f + 0.05f, -1.15f, 1.0f, 0.0f);
+		float regional = this.regionalContinentNoise.get(wx * 0.68, wz * 0.68);
+		return GeoMath.clampFinite(macro * 0.80f + regional * 0.30f + 0.05f, -1.15f, 1.0f, 0.0f);
 	}
 
-	/**
-	 * Evaluates full continentalness including broad submarine swells and gently sloped island archipelagos.
-	 */
 	private float sampleContinentField(double blockX, double blockZ, float invContScale) {
 		float plateCont = sampleMacroPlateField(blockX, blockZ, invContScale);
-		if (plateCont < -0.24f) {
-			double qx = blockX * QUART_SCALE * invContScale;
-			double qz = blockZ * QUART_SCALE * invContScale;
-			float swell = this.islandSwellNoise.get(qx * 0.70, qz * 0.70);
-			// Wide C2 submarine shield swell: lifts abyssal floor gradually onto a broad shelf and occasional gentle island
-			float islandShield = GeoMath.smootherstep(0.34f, 0.88f, swell);
-			float deepOceanFactor = GeoMath.smootherstep(-0.24f, -0.62f, plateCont);
-			plateCont += islandShield * deepOceanFactor * 0.64f;
+		if (plateCont < -0.22f) {
+			double sx = blockX * invContScale;
+			double sz = blockZ * invContScale;
+			float swell = this.islandSwellNoise.get(sx * 0.65, sz * 0.65);
+			// Smooth C2 submarine plateau swell: wide 250-450 block underwater base for every oceanic island
+			float islandShield = GeoMath.smootherstep(0.36f, 0.88f, swell);
+			float deepOceanFactor = GeoMath.smootherstep(-0.22f, -0.60f, plateCont);
+			plateCont += islandShield * deepOceanFactor * 0.62f;
 		}
 		return GeoMath.clampFinite(plateCont, -1.15f, 1.0f, 0.0f);
 	}
 
-	/**
-	 * Evaluates tectonic mountain fold-belt envelope {@code [0..1]} at {@code (blockX, blockZ)}.
-	 */
 	private float sampleMountainBarrier(double blockX, double blockZ, float cont) {
-		if (cont < -0.10f) {
+		if (cont < -0.14f) {
 			return 0.0f;
 		}
-		double qx = blockX * QUART_SCALE;
-		double qz = blockZ * QUART_SCALE;
-		double wx = qx + this.warpXNoise.get(qx * 0.55, qz * 0.55) * MOUNTAIN_WARP_AMPLITUDE_QUARTS;
-		double wz = qz + this.warpZNoise.get(qx * 0.55, qz * 0.55) * MOUNTAIN_WARP_AMPLITUDE_QUARTS;
+		double wx = blockX + this.warpXNoise.get(blockX * 0.65, blockZ * 0.65) * MOUNTAIN_WARP_BLOCKS;
+		double wz = blockZ + this.warpZNoise.get(blockX * 0.65, blockZ * 0.65) * MOUNTAIN_WARP_BLOCKS;
 
-		float beltRaw = this.mountainBeltNoise.get(wx * 0.52, wz * 0.52);
-		float foldBelt = GeoMath.roundedRidge(beltRaw, 1.15f);
-		float beltMask = GeoMath.smootherstep(0.36f, 0.88f, foldBelt);
-		// Require broad inland margin so mountains rise through wide foothills instead of sheer coastal walls
-		float inlandGate = GeoMath.smootherstep(-0.08f, 0.24f, cont);
+		float beltRaw = this.mountainBeltNoise.get(wx * 0.58, wz * 0.58);
+		float foldBelt = GeoMath.roundedRidge(beltRaw, 1.18f);
+		float beltMask = GeoMath.smootherstep(0.34f, 0.86f, foldBelt);
+		float inlandGate = GeoMath.smootherstep(-0.12f, 0.22f, cont);
 		return beltMask * inlandGate;
 	}
 
@@ -235,96 +237,112 @@ public final class TectonicWorldModel {
 
 		double x = (double) blockX;
 		double z = (double) blockZ;
-		double qx = x * QUART_SCALE;
-		double qz = z * QUART_SCALE;
 
-		// 1. Continents, Shelves & Deep Oceans (with wide submarine pedestals for every island)
+		// 1. Continents & Bathymetry (100% C2-continuous across [-1.15 .. +1.0] — ZERO piecewise if/else jumps!)
 		float macroPlateCont = sampleMacroPlateField(x, z, invContScale);
 		float cont = sampleContinentField(x, z, invContScale);
 
-		// 2. Coastal Cliff vs Gradual Beach Mask (restricted strictly to true continental coastlines)
-		float cliffRaw = this.coastalCliffNoise.get(qx * 0.65, qz * 0.65);
-		float coastalBand = GeoMath.smootherstep(-0.22f, -0.05f, macroPlateCont)
-			* (1.0f - GeoMath.smootherstep(0.06f, 0.26f, macroPlateCont));
+		// Multi-octave landform & erosion signals (natural scale, eliminates giant flat contour saucers!)
+		float rolling = this.rollingHillsNoise.get(x * 0.72, z * 0.72);
+		float mesoDetail = this.mesoscaleDetailNoise.get(x * 0.78, z * 0.78);
+		float gullyCrest = GeoMath.craggyRidge(this.erosionGullyNoise.get(x * 0.70, z * 0.70), 1.28f);
+		float microDetail = this.microSurfaceNoise.get(x * 0.68, z * 0.68);
+
+		// Smooth C2 bathymetry-to-continent elevation curve (no branch boundaries anywhere!)
+		float shelfRise = GeoMath.smootherstep(-1.05f, -0.46f, cont) * 34.0f;       // -10 -> +24
+		float slopeRise = GeoMath.smootherstep(-0.50f, -0.14f, cont) * 30.0f;       // +24 -> +54
+		float shoreRise = GeoMath.smootherstep(-0.18f, 0.06f, cont) * 13.5f;        // +54 -> +67.5 (crosses 63 at cont ~ -0.03)
+		float interiorRise = GeoMath.smootherstep(0.04f, 0.86f, cont) * 18.0f;      // +67.5 -> +85.5
+		float smoothBase = -10.0f + shelfRise + slopeRise + shoreRise + interiorRise;
+
+		// Coastal cliffs / headlands: smoothly rise at the shore AND blend gradually inland (NEVER dropping at cont=0.08!)
+		float cliffRaw = this.coastalCliffNoise.get(x * 0.62, z * 0.62);
 		float mountainBarrier = sampleMountainBarrier(x, z, cont);
-		float coastalCliffMask = GeoMath.smootherstep(0.28f, 0.64f, cliffRaw + mountainBarrier * 0.40f) * coastalBand;
+		float headlandCoastEnvelope = GeoMath.smootherstep(-0.15f, 0.01f, cont)
+			* (1.0f - GeoMath.smootherstep(0.10f, 0.46f, cont))
+			* GeoMath.smootherstep(-0.22f, -0.04f, macroPlateCont);
+		float cliffStrength = GeoMath.smootherstep(0.24f, 0.62f, cliffRaw + mountainBarrier * 0.42f);
+		float coastalCliffMask = cliffStrength * headlandCoastEnvelope;
+		float headlandAdd = coastalCliffMask * (16.0f + Math.max(0.0f, cliffRaw) * 15.0f + mesoDetail * 2.5f);
 
-		// 3. Base Continental & Oceanic Bathymetry (gentle slopes, flat structure-friendly lowland plains)
-		float undulation = this.inlandUndulationNoise.get(qx * 0.55, qz * 0.55);
-		float baseElev;
-		if (cont < -0.52f) {
-			float t = GeoMath.smootherstep(-1.05f, -0.52f, cont);
-			baseElev = GeoMath.lerp(-8.0f, 24.0f, t) + undulation * 3.0f;
-		} else if (cont < -0.18f) {
-			float t = GeoMath.smootherstep(-0.52f, -0.18f, cont);
-			baseElev = GeoMath.lerp(24.0f, 52.0f, t) + undulation * 2.2f;
-		} else if (cont < 0.08f) {
-			float t = GeoMath.smootherstep(-0.18f, 0.08f, cont);
-			float gentleCoast = GeoMath.lerp(52.0f, 66.5f, t) + undulation * 1.1f;
-			float cliffRise = GeoMath.smootherstep(-0.14f, 0.06f, cont);
-			float steepCoast = GeoMath.lerp(48.0f, 84.0f + Math.max(0.0f, cliffRaw) * 16.0f, cliffRise);
-			baseElev = GeoMath.lerp(gentleCoast, steepCoast, coastalCliffMask);
-		} else {
-			float t = GeoMath.smootherstep(0.08f, 0.85f, cont);
-			// Low-gradient plains (Y = 66.5 .. 78) so villages and surface structures sit naturally flat
-			baseElev = GeoMath.lerp(66.5f, 78.0f, t) + undulation * (2.2f + 2.8f * t);
-		}
+		// Land vs Ocean detail modulation: rich multi-octave rolling relief on land, smooth underwater ocean floor
+		float landDetailGate = GeoMath.smootherstep(-0.08f, 0.14f, cont);
+		float oceanFloorRelief = rolling * 2.8f * (1.0f - landDetailGate);
+		// Multi-scale plains & hillocks: rolling hills + mesoscale erosion + micro texture (zero 1-block contour saucers!)
+		float inlandHilliness = GeoMath.smootherstep(0.10f, 0.55f, cont) * (0.45f + 0.55f * Math.max(0.0f, rolling));
+		float landRelief = landDetailGate * (
+			rolling * (3.2f + 5.5f * inlandHilliness)
+				+ mesoDetail * (1.4f + 2.6f * inlandHilliness)
+				+ (gullyCrest - 0.5f) * (1.8f + 3.8f * inlandHilliness)
+				+ microDetail * 0.75f
+		);
 
-		// 4. Broad Foothills & Rounded Mountain Ranges (peaks Y = 160-210, rare super-peaks <= 236)
-		double mwqx = qx + this.warpXNoise.get(qx * 0.60, qz * 0.60) * MOUNTAIN_WARP_AMPLITUDE_QUARTS;
-		double mwqz = qz + this.warpZNoise.get(qx * 0.60, qz * 0.60) * MOUNTAIN_WARP_AMPLITUDE_QUARTS;
+		float baseElev = smoothBase + headlandAdd + oceanFloorRelief + landRelief;
 
-		// Wide rolling piedmont foothills starting gently far out from the main ridge
-		float foothillGate = GeoMath.smootherstep(0.02f, 0.48f, mountainBarrier) * GeoMath.smootherstep(-0.02f, 0.16f, cont);
-		float foothillWave = 0.5f + 0.5f * this.foothillsNoise.get(mwqx * 0.65, mwqz * 0.65);
-		float foothillAdd = foothillGate * (7.0f + 17.0f * foothillWave) * cfg.mountainHeightScale;
+		// 2. Expressive Multi-Octave Mountain Ranges & Broad Foothills (craggy ridgelines without 1-block needles, Y ~ 160-220)
+		double mwx = x + this.warpXNoise.get(x * 0.75, z * 0.75) * MOUNTAIN_WARP_BLOCKS;
+		double mwz = z + this.warpZNoise.get(x * 0.75, z * 0.75) * MOUNTAIN_WARP_BLOCKS;
 
-		float r1 = GeoMath.roundedRidge(this.mountainRidgePrimary.get(mwqx * 0.56, mwqz * 0.56), 1.18f);
-		float r2 = GeoMath.roundedRidge(this.mountainRidgeSecondary.get(mwqx * 0.95 + 80.0, mwqz * 0.95 - 55.0), 1.22f);
-		float spurs = GeoMath.roundedRidge(this.mountainSpurNoise.get(qx * 0.75, qz * 0.75), 1.25f);
+		float foothillGate = GeoMath.smootherstep(0.01f, 0.46f, mountainBarrier) * GeoMath.smootherstep(-0.05f, 0.14f, cont);
+		float foothillWave = 0.5f + 0.5f * this.foothillsNoise.get(mwx * 0.72, mwz * 0.72);
+		float foothillErosion = (0.65f + 0.35f * gullyCrest) * foothillWave;
+		float foothillAdd = foothillGate * (8.0f + 22.0f * foothillErosion + mesoDetail * 3.2f) * cfg.mountainHeightScale;
 
-		float rawAlpine = r1 * 0.62f + (r1 * r2) * 0.25f + (r1 * spurs) * 0.13f;
-		// Compress upper third so summits curve gently instead of shooting into vertical needles
-		float softenedAlpine = rawAlpine / (1.0f + 0.24f * rawAlpine);
+		// Primary & secondary craggy alpine ridges + lateral spurs + erosional gullies carved into flanks
+		float r1 = GeoMath.craggyRidge(this.mountainRidgePrimary.get(mwx * 0.64, mwz * 0.64), 1.24f);
+		float r2 = GeoMath.craggyRidge(this.mountainRidgeSecondary.get(mwx * 1.12 + 240.0, mwz * 1.12 - 170.0), 1.28f);
+		float spurs = GeoMath.craggyRidge(this.mountainSpurNoise.get(x * 0.88, z * 0.88), 1.32f);
+		float flankGully = GeoMath.craggyRidge(this.mountainErosionNoise.get(x * 0.82, z * 0.82), 1.35f);
 
-		float prominenceRaw = this.mountainProminenceNoise.get(qx * 0.45, qz * 0.45);
-		float superPeakBonus = GeoMath.smootherstep(0.38f, 0.82f, prominenceRaw) * 26.0f;
+		// Musgrave-style ridged multifractal with flank gully carving so mountains have natural broken ridgelines & screes
+		float rawAlpine = r1 * 0.56f + (r1 * r2) * 0.25f + (r1 * spurs) * 0.14f + (r1 * flankGully) * 0.09f;
+		// Flank gully erosion carves natural chutes on mid-slopes while keeping main ridge crests intact
+		float midSlopeMask = rawAlpine * (1.0f - rawAlpine) * 4.0f;
+		float erodedAlpine = Math.max(0.0f, rawAlpine - midSlopeMask * (1.0f - flankGully) * 0.14f);
+		// Gentle upper-shoulder compression prevents excessive 290+ needle spikes while keeping rocky ridge character
+		float shapedAlpine = erodedAlpine / (1.0f + 0.22f * erodedAlpine);
 
-		float alpineEnvelope = GeoMath.smootherstep(0.16f, 0.88f, mountainBarrier);
-		float alpineAmplitude = (104.0f + superPeakBonus) * cfg.mountainHeightScale;
-		float mountainAdd = foothillAdd + alpineEnvelope * softenedAlpine * alpineAmplitude;
+		float prominenceRaw = this.mountainProminenceNoise.get(x * 0.55, z * 0.55);
+		float superPeakBonus = GeoMath.smootherstep(0.36f, 0.82f, prominenceRaw) * 24.0f;
+
+		float alpineEnvelope = GeoMath.smootherstep(0.14f, 0.86f, mountainBarrier);
+		float alpineAmplitude = (106.0f + superPeakBonus) * cfg.mountainHeightScale;
+		float mountainAdd = foothillAdd + alpineEnvelope * (shapedAlpine * alpineAmplitude + mesoDetail * 3.5f + microDetail * 1.2f);
 
 		float elevWithMountains = GeoMath.softMin(baseElev + mountainAdd, cfg.maxMountainElevation, 12.0f);
 
-		// 5. Orographic Rain Shadow
+		// 3. Orographic Rain Shadow (same block-coordinate frame as mountainBarrier!)
 		float rainShadow = 0.0f;
 		if (cfg.enableRainShadow && cont > -0.15f) {
-			float windAngle = this.windAngleNoise.get(qx * 0.35, qz * 0.35) * (float) Math.PI;
+			float windAngle = this.windAngleNoise.get(x * 0.45, z * 0.45) * (float) Math.PI;
 			double ux = Math.cos(windAngle);
 			double uz = Math.sin(windAngle);
 
 			float assumedInland = Math.max(cont, 0.20f);
-			float b1 = sampleMountainBarrier(x - ux * 200.0, z - uz * 200.0, assumedInland);
-			float b2 = sampleMountainBarrier(x - ux * 420.0, z - uz * 420.0, assumedInland);
-			float b3 = sampleMountainBarrier(x - ux * 680.0, z - uz * 680.0, assumedInland);
+			float b1 = sampleMountainBarrier(x - ux * 160.0, z - uz * 160.0, assumedInland);
+			float b2 = sampleMountainBarrier(x - ux * 340.0, z - uz * 340.0, assumedInland);
+			float b3 = sampleMountainBarrier(x - ux * 540.0, z - uz * 540.0, assumedInland);
 			float upwindWall = Math.max(b1, Math.max(b2 * 0.92f, b3 * 0.80f));
 
-			float aheadBarrier = sampleMountainBarrier(x + ux * 120.0, z + uz * 120.0, assumedInland);
+			float aheadBarrier = sampleMountainBarrier(x + ux * 100.0, z + uz * 100.0, assumedInland);
 			float windwardSlope = aheadBarrier - b1;
 
-			float leewardDry = Math.max(0.0f, upwindWall - mountainBarrier * 0.65f) * 0.60f;
-			float windwardWet = Math.max(0.0f, windwardSlope) * 0.52f;
+			float leewardDry = Math.max(0.0f, upwindWall - mountainBarrier * 0.65f) * 0.62f;
+			float windwardWet = Math.max(0.0f, windwardSlope) * 0.54f;
 			rainShadow = GeoMath.clampFinite((windwardWet - leewardDry) * cfg.rainShadowStrength, -0.52f, 0.36f, 0.0f);
 		}
 
-		// 6. Regional Temperature & Humidity
-		float rawTemp = this.temperatureMacroNoise.get(qx * 0.44 * invClimScale, qz * 0.44 * invClimScale) * 0.84f
-			+ this.temperatureDetailNoise.get(qx * 0.72 * invClimScale, qz * 0.72 * invClimScale) * 0.18f;
-		float rawVeg = this.humidityMacroNoise.get(qx * 0.44 * invClimScale, qz * 0.44 * invClimScale) * 0.82f
-			+ this.humidityDetailNoise.get(qx * 0.76 * invClimScale, qz * 0.76 * invClimScale) * 0.20f
+		// 4. Synchronized Temperature & Humidity (warped by exact same tectonic plate warp so biomes follow landforms!)
+		double cwx = (x + this.warpXNoise.get(x * 0.55, z * 0.55) * 65.0) * invClimScale;
+		double cwz = (z + this.warpZNoise.get(x * 0.55, z * 0.55) * 65.0) * invClimScale;
+
+		float rawTemp = this.temperatureMacroNoise.get(cwx * 0.52, cwz * 0.52) * 0.84f
+			+ this.temperatureDetailNoise.get(cwx * 0.72, cwz * 0.72) * 0.18f;
+		float rawVeg = this.humidityMacroNoise.get(cwx * 0.52, cwz * 0.52) * 0.82f
+			+ this.humidityDetailNoise.get(cwx * 0.75, cwz * 0.75) * 0.20f
 			+ rainShadow;
 
-		// 7. Stratovolcanoes (with wide submarine shield pedestals for oceanic volcanic islands)
+		// 5. Stratovolcanoes (smooth submarine pedestals in oceans, pyroclastic gullies on flanks)
 		float volcanoProx = 0.0f;
 		float volcanoCrater = 0.0f;
 		float volcanoTargetElev = -1000.0f;
@@ -345,34 +363,35 @@ public final class TectonicWorldModel {
 			preKarstElev = GeoMath.lerp(elevWithMountains, combined, blend);
 		}
 
-		// 8. Karst Regions (strictly inland mesas & shallow coastal bays — NEVER in open ocean!)
+		// 6. Broad Karst Mesas & Coastal Limestone Hills (wide talus skirts, terraced slopes, ZERO thin pillars!)
 		float aridKarstMask = 0.0f;
 		float humidKarstMask = 0.0f;
 		float karstAdd = 0.0f;
 		if (cfg.enableKarst && volcanoProx < 0.05f && mountainBarrier < 0.38f) {
-			float kp = this.karstProvinceNoise.get(qx * 0.52, qz * 0.52);
-			float provinceGate = GeoMath.smootherstep(0.34f, 0.66f, kp)
+			float kp = this.karstProvinceNoise.get(x * 0.56, z * 0.56);
+			float provinceGate = GeoMath.smootherstep(0.32f, 0.64f, kp)
 				* (1.0f - GeoMath.smootherstep(0.22f, 0.38f, mountainBarrier));
 
 			if (provinceGate > 0.001f) {
-				// Inland Arid Plateau Mesas & Buttes (broad talus apron + flat caprock)
+				// Arid inland terraced mesas & canyon plateaus (wide 120-240 block mesas, no thin spikes)
 				float aridGate = provinceGate
-					* GeoMath.smootherstep(0.20f, 0.38f, macroPlateCont)
-					* GeoMath.smootherstep(0.06f, 0.32f, rawTemp)
-					* GeoMath.smootherstep(0.0f, -0.25f, rawVeg);
+					* GeoMath.smootherstep(0.18f, 0.36f, macroPlateCont)
+					* GeoMath.smootherstep(0.05f, 0.30f, rawTemp)
+					* GeoMath.smootherstep(0.0f, -0.24f, rawVeg);
 
 				if (aridGate > 0.001f) {
-					float mesaRaw = 0.5f + 0.5f * this.mesaCaprockNoise.get(qx * 0.72, qz * 0.72);
-					float detail = this.coastalKarstHillNoise.get(qx * 1.15, qz * 1.15) * 0.06f;
-					float m = mesaRaw + detail;
-					float talusPedestal = GeoMath.smootherstep(0.42f, 0.64f, m) * 14.0f;
-					float caprockWall = GeoMath.smootherstep(0.62f, 0.75f, m) * 28.0f;
-					karstAdd += aridGate * (talusPedestal + caprockWall) * cfg.karstIntensity;
-					aridKarstMask = aridGate * GeoMath.smoothstep(0.48f, 0.68f, m);
+					float mesaRaw = 0.5f + 0.5f * this.mesaCaprockNoise.get(x * 0.58, z * 0.58);
+					float erodedRim = mesaRaw + mesoDetail * 0.05f;
+					// 3-tier eroded badlands mesa profile: wide talus apron -> mid bench -> flat caprock plateau
+					float talusApron = GeoMath.smootherstep(0.36f, 0.58f, erodedRim) * 11.0f;
+					float midBench = GeoMath.smootherstep(0.56f, 0.68f, erodedRim) * 13.0f;
+					float caprockTop = GeoMath.smootherstep(0.68f, 0.80f, erodedRim) * 12.0f + microDetail * 0.6f;
+					karstAdd += aridGate * (talusApron + midBench + caprockTop) * cfg.karstIntensity;
+					aridKarstMask = aridGate * GeoMath.smootherstep(0.42f, 0.66f, erodedRim);
 				}
 
-				// Shallow Coastal Embayment Karst Hills (strictly macroPlateCont >= -0.14 so open oceans never get pillars!)
-				float shallowCoastBand = GeoMath.smootherstep(-0.14f, -0.03f, macroPlateCont)
+				// Shallow coastal embayment limestone hills (strictly macroPlateCont >= -0.14, never in open ocean!)
+				float shallowCoastBand = GeoMath.smootherstep(-0.14f, -0.02f, macroPlateCont)
 					* (1.0f - GeoMath.smootherstep(0.10f, 0.24f, macroPlateCont));
 				float humidGate = provinceGate
 					* shallowCoastBand
@@ -380,30 +399,30 @@ public final class TectonicWorldModel {
 					* GeoMath.smootherstep(0.04f, 0.30f, rawVeg);
 
 				if (humidGate > 0.001f) {
-					float hillRaw = 0.5f + 0.5f * this.coastalKarstHillNoise.get(qx * 0.85, qz * 0.85);
-					float clusterMod = 0.5f + 0.5f * this.mesaCaprockNoise.get(qx * 0.55, qz * 0.55);
-					float hVal = hillRaw * (0.65f + 0.40f * clusterMod);
-					// Broad conical submarine/coastal shelf base + rounded limestone crown
-					float shelfPedestal = GeoMath.smootherstep(0.36f, 0.58f, hVal) * 10.0f;
-					float limestoneCrown = GeoMath.smootherstep(0.55f, 0.76f, hVal) * (18.0f + 16.0f * clusterMod);
+					float hillRaw = 0.5f + 0.5f * this.coastalKarstHillNoise.get(x * 0.64, z * 0.64);
+					float clusterMod = 0.5f + 0.5f * this.mesaCaprockNoise.get(x * 0.48, z * 0.48);
+					float hVal = hillRaw * (0.65f + 0.38f * clusterMod);
+					float shelfPedestal = GeoMath.smootherstep(0.32f, 0.56f, hVal) * 10.0f;
+					float limestoneCrown = GeoMath.smootherstep(0.54f, 0.78f, hVal) * (16.0f + 14.0f * clusterMod) + mesoDetail * 1.6f;
 					karstAdd += humidGate * (shelfPedestal + limestoneCrown) * cfg.karstIntensity;
-					humidKarstMask = humidGate * GeoMath.smoothstep(0.48f, 0.68f, hVal);
+					humidKarstMask = humidGate * GeoMath.smootherstep(0.44f, 0.68f, hVal);
 				}
 			}
 		}
 
 		float preHydroElev = preKarstElev + karstAdd;
 
-		// 9. Rare Continuous Rivers & Broad Parabolic Glacial Valleys
+		// 7. Continuous Rivers & Sweeping Glacial U-Valleys (signedriverNoise also drives watershed biome sign smoothly!)
 		float riverScaleInv = 1.0f / cfg.riverScale;
-		double rqx = qx * riverScaleInv
-			+ this.riverWarpXNoise.get(qx * 0.60, qz * 0.60) * RIVER_WARP_MACRO_QUARTS
-			+ this.warpXNoise.get(qx * 1.45, qz * 1.45) * RIVER_WARP_MEANDER_QUARTS;
-		double rqz = qz * riverScaleInv
-			+ this.riverWarpZNoise.get(qx * 0.60, qz * 0.60) * RIVER_WARP_MACRO_QUARTS
-			+ this.warpZNoise.get(qx * 1.45, qz * 1.45) * RIVER_WARP_MEANDER_QUARTS;
+		double rwx = x * riverScaleInv
+			+ this.riverWarpXNoise.get(x * 0.65, z * 0.65) * RIVER_WARP_MACRO_BLOCKS
+			+ this.warpXNoise.get(x * 1.6, z * 1.6) * RIVER_WARP_MEANDER_BLOCKS;
+		double rwz = z * riverScaleInv
+			+ this.riverWarpZNoise.get(x * 0.65, z * 0.65) * RIVER_WARP_MACRO_BLOCKS
+			+ this.warpZNoise.get(x * 1.6, z * 1.6) * RIVER_WARP_MEANDER_BLOCKS;
 
-		float riverSignal = Math.abs(this.riverNetworkNoise.get(rqx * 0.52, rqz * 0.52));
+		float signedRiver = this.riverNetworkNoise.get(rwx * 0.54, rwz * 0.54);
+		float riverSignal = Math.abs(signedRiver);
 		float riverLandGate = GeoMath.smootherstep(-0.10f, 0.04f, cont)
 			* (1.0f - GeoMath.smootherstep(0.08f, 0.35f, volcanoProx));
 
@@ -413,108 +432,119 @@ public final class TectonicWorldModel {
 
 		if (riverLandGate > 0.001f) {
 			float mountainRelief = GeoMath.clamp01((preHydroElev - 70.0f) / 95.0f);
-			float valleyThreshold = 0.055f + 0.085f * mountainRelief;
+			float valleyThreshold = 0.052f + 0.082f * mountainRelief;
 			if (riverSignal < valleyThreshold) {
 				float vt = riverSignal / valleyThreshold;
 				float uProfile = GeoMath.smootherstep(0.0f, 1.0f, vt);
 				valleyInfluence = (1.0f - uProfile) * riverLandGate;
-				float valleyFloorTarget = 64.5f + mountainRelief * 2.5f;
+				// Keep subtle natural bank detail along wide valley floors
+				float valleyFloorTarget = 64.5f + mountainRelief * 2.5f + microDetail * 0.5f;
 				if (postHydroElev > valleyFloorTarget) {
 					postHydroElev = GeoMath.lerp(postHydroElev, valleyFloorTarget, valleyInfluence);
 				}
 			}
 
-			float channelThreshold = 0.015f + 0.0035f * (1.0f - mountainRelief);
+			float channelThreshold = 0.0145f + 0.0035f * (1.0f - mountainRelief);
 			if (riverSignal < channelThreshold) {
 				float ct = riverSignal / channelThreshold;
 				float bedProfile = 1.0f - GeoMath.smootherstep(0.0f, 1.0f, ct);
 				float riverBedY = 56.8f + 1.4f * mountainRelief;
-				postHydroElev = GeoMath.lerp(postHydroElev, Math.min(postHydroElev, riverBedY), bedProfile * riverLandGate);
+				postHydroElev = GeoMath.lerp(postHydroElev, GeoMath.softMin(postHydroElev, riverBedY, 2.5f), bedProfile * riverLandGate);
 				float inlandBiomeGate = GeoMath.smootherstep(0.0f, 0.08f, cont);
-				riverChannelMask = bedProfile * inlandBiomeGate * (1.0f - GeoMath.smoothstep(0.15f, 0.40f, volcanoProx));
+				riverChannelMask = bedProfile * inlandBiomeGate * (1.0f - GeoMath.smootherstep(0.15f, 0.40f, volcanoProx));
 			}
 		}
 
-		// 10. Large Inland Lakes with Gently Sloped Islands
+		// 8. Large Inland Lakes with Gently Sloped Islands (fully C2-blended)
 		float lakeMask = 0.0f;
-		if (cfg.lakeFrequency > 0.01f && cont > 0.16f && mountainBarrier < 0.22f && volcanoProx < 0.05f && valleyInfluence < 0.18f && aridKarstMask < 0.08f) {
-			float lb = this.lakeBasinNoise.get(qx * 0.58, qz * 0.58);
-			float lakeThresh = 0.54f - 0.10f * (cfg.lakeFrequency - 1.0f);
-			float lakeGate = GeoMath.smootherstep(lakeThresh, lakeThresh + 0.22f, lb)
-				* GeoMath.smootherstep(0.16f, 0.28f, cont)
-				* (1.0f - GeoMath.smootherstep(0.10f, 0.22f, mountainBarrier))
-				* (1.0f - GeoMath.smootherstep(0.04f, 0.18f, valleyInfluence));
+		if (cfg.lakeFrequency > 0.01f) {
+			float lakeDomainGate = GeoMath.smootherstep(0.15f, 0.28f, cont)
+				* (1.0f - GeoMath.smootherstep(0.10f, 0.24f, mountainBarrier))
+				* (1.0f - GeoMath.smootherstep(0.02f, 0.12f, volcanoProx))
+				* (1.0f - GeoMath.smootherstep(0.05f, 0.22f, valleyInfluence))
+				* (1.0f - GeoMath.smootherstep(0.04f, 0.16f, aridKarstMask));
 
-			if (lakeGate > 0.001f) {
-				float deepFactor = GeoMath.smootherstep(lakeThresh + 0.04f, lakeThresh + 0.26f, lb);
-				float lakeBed = GeoMath.lerp(59.5f, 49.5f, deepFactor);
+			if (lakeDomainGate > 0.001f) {
+				float lb = this.lakeBasinNoise.get(x * 0.58, z * 0.58);
+				float lakeThresh = 0.54f - 0.10f * (cfg.lakeFrequency - 1.0f);
+				float lakeGate = GeoMath.smootherstep(lakeThresh, lakeThresh + 0.22f, lb) * lakeDomainGate;
 
-				float islandRaw = this.lakeIslandNoise.get(qx * 0.95, qz * 0.95);
-				float islandMound = GeoMath.smootherstep(0.26f, 0.68f, islandRaw) * deepFactor;
-				float targetY = GeoMath.lerp(lakeBed, 66.8f + islandRaw * 2.5f, islandMound);
+				if (lakeGate > 0.001f) {
+					float deepFactor = GeoMath.smootherstep(lakeThresh + 0.04f, lakeThresh + 0.26f, lb);
+					float lakeBed = GeoMath.lerp(59.5f, 49.5f, deepFactor) + mesoDetail * 1.1f;
 
-				postHydroElev = GeoMath.lerp(postHydroElev, targetY, lakeGate);
-				lakeMask = lakeGate * (1.0f - islandMound);
+					float islandRaw = this.lakeIslandNoise.get(x * 0.82, z * 0.82);
+					float islandMound = GeoMath.smootherstep(0.28f, 0.68f, islandRaw) * deepFactor;
+					float targetY = GeoMath.lerp(lakeBed, 66.8f + islandRaw * 3.0f + microDetail * 0.6f, islandMound);
+
+					postHydroElev = GeoMath.lerp(postHydroElev, targetY, lakeGate);
+					lakeMask = lakeGate * (1.0f - islandMound);
+				}
 			}
 		}
 
-		// 11. Lowland Swamps (flat, low-lying marsh basins separated from rugged hills)
-		float swampMask = 0.0f;
-		if (cont > 0.03f && cont < 0.52f && mountainBarrier < 0.10f && volcanoProx < 0.05f && lakeMask < 0.15f && aridKarstMask < 0.05f) {
-			float sb = this.swampBasinNoise.get(qx * 0.56, qz * 0.56);
-			float swampGate = GeoMath.smootherstep(0.34f, 0.58f, sb)
-				* GeoMath.smootherstep(0.03f, 0.11f, cont)
-				* (1.0f - GeoMath.smootherstep(0.40f, 0.52f, cont))
-				* (1.0f - GeoMath.smootherstep(0.03f, 0.10f, mountainBarrier))
-				* GeoMath.smootherstep(-0.28f, 0.02f, rawTemp)
-				* GeoMath.smootherstep(0.08f, 0.30f, rawVeg);
+		// 9. Lowland Swamps (100% smooth domain gating, zero hard if cutoffs!)
+		float swampDomainGate = GeoMath.smootherstep(0.02f, 0.11f, cont)
+			* (1.0f - GeoMath.smootherstep(0.38f, 0.52f, cont))
+			* (1.0f - GeoMath.smootherstep(0.03f, 0.11f, mountainBarrier))
+			* (1.0f - GeoMath.smootherstep(0.02f, 0.10f, volcanoProx))
+			* (1.0f - GeoMath.smootherstep(0.08f, 0.25f, lakeMask))
+			* (1.0f - GeoMath.smootherstep(0.02f, 0.10f, aridKarstMask))
+			* GeoMath.smootherstep(-0.28f, 0.02f, rawTemp)
+			* GeoMath.smootherstep(0.08f, 0.30f, rawVeg);
 
-			if (swampGate > 0.001f) {
-				float marshY = 62.7f + undulation * 1.0f;
-				postHydroElev = GeoMath.lerp(postHydroElev, marshY, swampGate * 0.85f);
-				swampMask = swampGate;
+		float swampMask = 0.0f;
+		if (swampDomainGate > 0.001f) {
+			float sb = this.swampBasinNoise.get(x * 0.58, z * 0.58);
+			swampMask = GeoMath.smootherstep(0.32f, 0.58f, sb) * swampDomainGate;
+			if (swampMask > 0.001f) {
+				float marshY = 62.7f + rolling * 0.8f + microDetail * 0.45f;
+				postHydroElev = GeoMath.lerp(postHydroElev, marshY, swampMask * 0.85f);
 			}
 		}
 
 		float finalSurfaceY = GeoMath.clampFinite(postHydroElev, MIN_WORLD_SURFACE_Y, MAX_WORLD_SURFACE_Y, SEA_LEVEL);
 
-		// 12. Multi-Noise Biome Routers (keep flatland village biomes off steep mountains, volcanoes, cliffs, and karst)
-		float heightAboveSnow = Math.max(0.0f, (finalSurfaceY - 128.0f) / 95.0f) * (1.0f - volcanoProx * 0.85f);
+		// 10. Strictly Coherent, Smooth Multi-Noise Biome Routers (ZERO hard threshold jumps or mid-slope sign flips!)
+		// Elevation lapse-rate cooling + valley moisture coupling so biome borders follow natural topography & rain shadow!
+		float heightAboveSnow = Math.max(0.0f, (finalSurfaceY - 126.0f) / 92.0f) * (1.0f - volcanoProx * 0.85f);
+		float riverValleyMoisture = valleyInfluence * 0.12f * (1.0f - aridKarstMask);
+		float plateauDryness = GeoMath.smootherstep(88.0f, 128.0f, finalSurfaceY) * GeoMath.smootherstep(0.05f, 0.35f, rawTemp) * 0.08f;
+
 		float tempRouter = GeoMath.clampFinite(rawTemp - heightAboveSnow * 0.44f + volcanoCrater * 0.45f, -1.0f, 1.0f, 0.0f);
-		float vegRouter = GeoMath.clampFinite(rawVeg - volcanoProx * 0.28f, -1.0f, 1.0f, 0.0f);
+		float vegRouter = GeoMath.clampFinite(rawVeg + riverValleyMoisture - plateauDryness - volcanoProx * 0.28f, -1.0f, 1.0f, 0.0f);
 
-		float contRouter = cont;
-		if (cont > -0.18f && cont < 0.03f && coastalCliffMask < 0.35f) {
-			float beachT = GeoMath.smootherstep(-0.18f, 0.03f, cont);
-			contRouter = GeoMath.lerp(-0.185f, -0.05f, beachT);
-		} else if (cont >= 0.03f) {
-			contRouter = Math.max(0.04f, cont);
-		}
+		// Smooth C2 continentalness router (maps gradual beaches into [-0.185..-0.11] and keeps inland lakes/swamps inland)
+		float beachMapping = GeoMath.lerp(-0.185f, 0.05f, GeoMath.smootherstep(-0.18f, 0.04f, cont));
+		float beachZoneWeight = GeoMath.smootherstep(-0.24f, -0.15f, cont)
+			* (1.0f - GeoMath.smootherstep(0.01f, 0.10f, cont))
+			* (1.0f - GeoMath.smootherstep(0.25f, 0.55f, coastalCliffMask));
+		float contRouter = GeoMath.lerp(cont, beachMapping, beachZoneWeight);
+		// Ensure inland terrain stays cleanly >= 0.04 without a step jump at cont=0.03
+		float inlandFloorBoost = GeoMath.smootherstep(-0.01f, 0.08f, cont) * Math.max(0.0f, 0.05f - contRouter);
+		contRouter = GeoMath.clampFinite(contRouter + inlandFloorBoost, -1.15f, 1.0f, 0.0f);
 
+		// Smooth erosion router: low on mountains/cliffs/karst, medium on rolling plains, high ONLY in lowland swamp basins
 		float relief = GeoMath.clamp01(Math.max(
 			mountainBarrier,
 			Math.max(volcanoProx * 0.90f, Math.max(coastalCliffMask * 0.80f, Math.max(aridKarstMask, humidKarstMask)))
 		));
-		float baseErosion = GeoMath.lerp(0.24f + undulation * 0.12f, -0.88f, GeoMath.smootherstep(0.0f, 0.82f, relief));
-		if (coastalCliffMask > 0.35f) {
-			baseErosion = Math.min(baseErosion, -0.55f);
-		}
+		float baseErosion = GeoMath.lerp(0.22f + rolling * 0.12f, -0.88f, GeoMath.smootherstep(0.0f, 0.82f, relief));
+		baseErosion = GeoMath.lerp(baseErosion, Math.min(baseErosion, -0.56f), GeoMath.smootherstep(0.25f, 0.60f, coastalCliffMask));
 		float surfaceErosion = GeoMath.clampFinite(GeoMath.lerp(baseErosion, 0.74f, swampMask), -1.0f, 1.0f, 0.0f);
 
-		float ridgeSign = this.mountainBeltNoise.get(qx * 0.46 + 220.0, qz * 0.46 - 170.0) >= 0.0f ? 1.0f : -1.0f;
-		float peakMag = GeoMath.lerp(0.22f + Math.abs(undulation) * 0.22f, 0.72f + 0.22f * softenedAlpine, relief);
-		if (coastalCliffMask > 0.40f) {
-			ridgeSign = -1.0f;
-			peakMag = 0.12f;
-		}
-		if (swampMask > 0.30f) {
-			peakMag = Math.clamp(peakMag, 0.14f, 0.36f);
-		}
-		float nonRiverRidges = ridgeSign * Math.clamp(peakMag, 0.10f, 0.96f);
-		float surfaceRidges = GeoMath.clampFinite(GeoMath.lerp(nonRiverRidges, 0.0f, riverChannelMask), -1.0f, 1.0f, 0.2f);
+		// Smooth watershed-aligned Ridges (Weirdness) router:
+		// Sign comes smoothly from signedRiver so weirdness ONLY crosses 0.0 inside actual river channels!
+		// Zero arbitrary sign flips across dry hillsides, savannas, or badlands!
+		float watershedSign = GeoMath.smoothSign(signedRiver, 1.0e-5f);
+		float peakMag = GeoMath.lerp(0.22f + Math.abs(rolling) * 0.24f, 0.72f + 0.22f * shapedAlpine, relief);
+		peakMag = GeoMath.lerp(peakMag, Math.clamp(peakMag, 0.16f, 0.36f), swampMask);
+		float signedWatershedRidges = watershedSign * Math.clamp(peakMag, 0.14f, 0.96f);
+		// Smoothly steer rocky coastal cliffs toward negative low weirdness (-0.14) for stony_shore
+		float cliffAdjustedRidges = GeoMath.lerp(signedWatershedRidges, -0.14f, GeoMath.smootherstep(0.32f, 0.68f, coastalCliffMask));
+		float surfaceRidges = GeoMath.clampFinite(GeoMath.lerp(cliffAdjustedRidges, 0.0f, riverChannelMask), -1.0f, 1.0f, 0.2f);
 
 		out.surfaceElevation = finalSurfaceY;
-		// Tightly track surface elevation minus topsoil depth so MaterialSystem and Aquifers align with Beardifier
 		out.preliminarySurface = Math.clamp(finalSurfaceY - PRELIMINARY_SURFACE_OFFSET, -58.0f, 252.0f);
 		out.continentsRouter = contRouter;
 		out.surfaceErosion = surfaceErosion;
@@ -574,7 +604,6 @@ public final class TectonicWorldModel {
 					continue;
 				}
 
-				// Use smooth macro-plate field so volcanoes never trigger on small coastal fluctuations
 				float centerPlateCont = sampleMacroPlateField(vx, vz, invContScale);
 				boolean isOceanicVolcano = centerPlateCont <= VolcanoGrid.OCEANIC_VOLCANO_MAX_CONT;
 				boolean isContinentalVolcano = centerPlateCont >= VolcanoGrid.CONTINENTAL_VOLCANO_MIN_CONT;
@@ -583,7 +612,7 @@ public final class TectonicWorldModel {
 				}
 
 				float dist = (float) Math.sqrt(distSq);
-				float radialGully = this.volcanoRadialNoise.get(x * QUART_SCALE * 1.1, z * QUART_SCALE * 1.1) * 0.055f;
+				float radialGully = this.volcanoRadialNoise.get(x * 0.75, z * 0.75) * 0.065f;
 				float warpedDist = Math.max(0.0f, dist * (1.0f + radialGully));
 
 				float prox = 1.0f - GeoMath.smootherstep(0.0f, influenceRadius, warpedDist);
@@ -591,8 +620,6 @@ public final class TectonicWorldModel {
 					continue;
 				}
 
-				// Oceanic volcanic islands rise from a wide submarine shield pedestal (0 .. influenceRadius)
-				// before transitioning into the subaerial cone, preventing steep underwater columns.
 				float rawSummitY = (isOceanicVolcano ? 158.0f : 178.0f) + 38.0f * GeoMath.hashFloat01(h, 5);
 				float summitY = Math.min(rawSummitY, maxElevationCap - 6.0f);
 				float apronBaseY = isOceanicVolcano
@@ -600,7 +627,6 @@ public final class TectonicWorldModel {
 					: Math.max(72.0f, localBaseElev);
 
 				float coneT = GeoMath.clamp01(1.0f - warpedDist / coneRadius);
-				// Gentle S-curved stratovolcano flank: wide apron at base, rounded rim at top
 				float flankCurve = (float) Math.pow(coneT, 1.48) * (0.82f + 0.18f * GeoMath.smoothstep(0.0f, 0.85f, coneT));
 				float elev = apronBaseY + Math.max(0.0f, summitY - apronBaseY) * flankCurve;
 
@@ -625,7 +651,7 @@ public final class TectonicWorldModel {
 
 	/**
 	 * 3D erosion router: deep underground beneath stratovolcanoes blends into {@code [0.55..0.90]}
-	 * so Minecraft 26.4.1 naturally places {@code minecraft:sulfur_caves} under volcanic zones.
+	 * so Minecraft 26.4.1 places {@code minecraft:sulfur_caves} under volcanic zones.
 	 */
 	public float sampleErosion3D(TectonicColumn col, int blockY) {
 		if (col.volcanoProximity > 0.16f) {
@@ -674,14 +700,17 @@ public final class TectonicWorldModel {
 
 	/**
 	 * Smooth, Beardifier-calibrated 3D terrain density (pre-cave, pre-squeeze).
-	 * Uses a gentle {@code 1/32} per-block vertical slope and subtle, low-amplitude 3D cliff detail so
-	 * structure Beardifiers adapt smoothly without burying buildings or creating floating shelves.
+	 * Adds natural 3D rock crags on high-relief mountain faces and coastal cliffs while keeping village plains
+	 * and ocean floors smooth and continuous.
 	 */
 	public float sampleTerrain3D(TectonicColumn col, int blockX, int blockY, int blockZ) {
-		float overhangAmp = 0.35f + 1.65f * Math.max(col.reliefFactor, Math.max(col.coastalCliffMask, col.humidKarstMask));
-		overhangAmp *= (1.0f - 0.80f * Math.max(col.swampMask, col.riverMask));
+		float cliffIntensity = Math.max(col.reliefFactor, Math.max(col.coastalCliffMask, col.humidKarstMask));
+		float overhangAmp = 0.35f + 2.60f * GeoMath.smootherstep(0.15f, 0.80f, cliffIntensity);
+		overhangAmp *= (1.0f - 0.85f * Math.max(col.swampMask, col.riverMask));
+		// Zero 3D overhang blobs underwater in open oceans
+		overhangAmp *= GeoMath.smootherstep(48.0f, 66.0f, col.surfaceElevation);
 
-		float ledge3D = this.cliff3DNoise.get(blockX * QUART_SCALE * 0.9, blockY * QUART_SCALE * 1.1, blockZ * QUART_SCALE * 0.9) * overhangAmp;
+		float ledge3D = this.cliff3DNoise.get(blockX * 0.65, blockY * 0.85, blockZ * 0.65) * overhangAmp;
 		float effectiveSurface = col.surfaceElevation + ledge3D;
 
 		float rawDensity = (effectiveSurface - (float) blockY) * TERRAIN_VERTICAL_DENSITY_SCALE;
@@ -689,21 +718,31 @@ public final class TectonicWorldModel {
 	}
 
 	/**
-	 * Rare-entrance cave roof seal: suppresses surface swiss-cheese cave holes except at rare major cave mouths.
+	 * Continuous cave roof seal: completely seals the top 34 blocks beneath oceans, rivers, lakes, and all
+	 * low-relief village-eligible plains ({@code reliefFactor < 0.28}) so narrow caves/sinkholes never cut under
+	 * village foundations, while allowing rare dramatic cavern entrances on rugged mountain and karst flanks.
 	 */
 	public float sampleCaveRoofSeal3D(TectonicColumn col, int blockX, int blockY, int blockZ) {
 		float depthBelow = col.surfaceElevation - blockY;
-		if (depthBelow > 34.0f) {
+		if (depthBelow > 38.0f) {
 			return 0.0f;
 		}
-		if (col.surfaceElevation < 66.5f) {
-			return 0.95f * (1.0f - GeoMath.smootherstep(18.0f, 34.0f, depthBelow));
-		}
-		float mouthNoise = this.caveMouthGateNoise.get(blockX * QUART_SCALE * 0.85, blockY * QUART_SCALE * 0.4, blockZ * QUART_SCALE * 0.85);
-		float karstBonus = (col.aridKarstMask + col.humidKarstMask) * 0.10f;
-		float mouthOpen = GeoMath.smootherstep(0.56f - karstBonus, 0.72f - karstBonus, mouthNoise);
+		float verticalSeal = 1.0f - GeoMath.smootherstep(12.0f, 38.0f, depthBelow);
 
-		float nearSurface = 1.0f - GeoMath.smootherstep(10.0f, 34.0f, depthBelow);
-		return nearSurface * (1.0f - mouthOpen) * 0.85f;
+		// Never allow surface cave mouths in water basins or on gentle plains where villages/structures spawn!
+		float ruggedEntranceEligibility = GeoMath.smootherstep(68.0f, 82.0f, col.surfaceElevation)
+			* GeoMath.smootherstep(0.26f, 0.48f, col.reliefFactor)
+			* (1.0f - col.riverMask)
+			* (1.0f - col.swampMask);
+
+		if (ruggedEntranceEligibility <= 0.001f) {
+			return verticalSeal * 1.65f;
+		}
+
+		float mouthNoise = this.caveMouthGateNoise.get(blockX * 0.62, blockY * 0.30, blockZ * 0.62);
+		float karstBonus = (col.aridKarstMask + col.humidKarstMask) * 0.08f;
+		float mouthOpen = GeoMath.smootherstep(0.58f - karstBonus, 0.74f - karstBonus, mouthNoise) * ruggedEntranceEligibility;
+
+		return verticalSeal * (1.0f - mouthOpen) * 1.65f;
 	}
 }

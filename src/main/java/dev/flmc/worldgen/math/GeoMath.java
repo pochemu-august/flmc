@@ -1,12 +1,14 @@
 package dev.flmc.worldgen.math;
 
 /**
- * Pure, stateless floating-point interpolation, smoothing, and spatial hashing primitives
+ * Pure, stateless floating-point interpolation, ridge synthesis, and spatial hashing primitives
  * with defensive guards against division by zero and non-finite inputs.
  */
 public final class GeoMath {
-	private static final float RIDGE_ROUNDING_EPSILON = 0.0064f;
-	private static final float RIDGE_ROUNDING_OFFSET = 0.08f;
+	private static final float MACRO_RIDGE_EPSILON = 0.0064f;
+	private static final float MACRO_RIDGE_OFFSET = 0.08f;
+	private static final float CRAGGY_RIDGE_EPSILON = 0.0009f;
+	private static final float CRAGGY_RIDGE_OFFSET = 0.03f;
 	private static final float MIN_DENOMINATOR = 1.0e-6f;
 	private static final long HASH_MULT_A = 0x9E3779B97F4A7C15L;
 	private static final long HASH_MULT_B = 0xC2B2AE3D27D4EB4FL;
@@ -88,19 +90,40 @@ public final class GeoMath {
 	}
 
 	/**
-	 * Computes a rounded ridged crest in {@code [0, 1]} without sharp needle singularities at {@code noiseVal == 0}.
-	 * Passes through a C1 summit-rounding curve so ridge tops have natural convex shoulders instead of thin spikes.
+	 * Broad rounded ridge envelope in {@code [0, 1]} used for macro tectonic mountain fold belts.
 	 */
 	public static float roundedRidge(float noiseVal, float exponent) {
 		if (!Float.isFinite(noiseVal)) {
 			return 0.0f;
 		}
-		float roundedAbs = (float) Math.sqrt(noiseVal * noiseVal + RIDGE_ROUNDING_EPSILON) - RIDGE_ROUNDING_OFFSET;
+		float roundedAbs = (float) Math.sqrt(noiseVal * noiseVal + MACRO_RIDGE_EPSILON) - MACRO_RIDGE_OFFSET;
 		float clamped = clamp01(roundedAbs);
 		float raw = 1.0f - (float) Math.pow(clamped, exponent);
 		float t = clamp01(raw);
-		// C1-rounded shoulder: derivative vanishes at t = 1 (summit) and t = 0 (valley base)
 		return t * t * (3.0f - 2.0f * t);
+	}
+
+	/**
+	 * Expressive rocky alpine ridge crest in {@code [0, 1]}: preserves realistic craggy mountain ridgelines and
+	 * erosional spurs while rounding only the sharpest 2-3 block apex to prevent 1-block needle artifacts.
+	 */
+	public static float craggyRidge(float noiseVal, float exponent) {
+		if (!Float.isFinite(noiseVal)) {
+			return 0.0f;
+		}
+		float roundedAbs = (float) Math.sqrt(noiseVal * noiseVal + CRAGGY_RIDGE_EPSILON) - CRAGGY_RIDGE_OFFSET;
+		float clamped = clamp01(roundedAbs);
+		return clamp01(1.0f - (float) Math.pow(clamped, exponent));
+	}
+
+	/**
+	 * Smooth, differentiable sign function {@code x / sqrt(x^2 + eps)} in {@code (-1, 1)} without jump discontinuities.
+	 */
+	public static float smoothSign(float x, float epsilonSq) {
+		if (!Float.isFinite(x)) {
+			return 0.0f;
+		}
+		return x / (float) Math.sqrt(x * x + Math.max(1.0e-8f, epsilonSq));
 	}
 
 	/**

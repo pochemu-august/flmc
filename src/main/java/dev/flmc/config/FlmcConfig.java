@@ -24,13 +24,14 @@ public final class FlmcConfig {
 	public float continentScale = 1.0f;
 	public float climateScale = 1.0f;
 	public float mountainHeightScale = 1.0f;
-	public float maxMountainElevation = 236.0f;
+	public float maxMountainElevation = 232.0f;
 
 	public boolean enableVolcanoes = true;
 	public float volcanoFrequency = 1.0f;
 
 	public boolean enableKarst = true;
 	public float karstIntensity = 1.0f;
+	public boolean disableVanillaBadlandsPillars = true;
 
 	public boolean enableRainShadow = true;
 	public float rainShadowStrength = 1.0f;
@@ -40,12 +41,12 @@ public final class FlmcConfig {
 	public boolean enableSulfurHotSprings = true;
 
 	public boolean restrictStructuresToFlatTerrain = true;
-	public int maxStructureElevation = 118;
-	public int maxStructureInnerSlopeDelta = 5;
-	public int maxStructureOuterSlopeDelta = 10;
+	public int maxStructureElevation = 116;
+	public int maxStructureAdjacentStepDelta = 3;
+	public int maxStructureOuterSlopeDelta = 9;
 
 	/**
-	 * Returns the active immutable-in-practice configuration snapshot.
+	 * Returns the active configuration snapshot.
 	 */
 	public static FlmcConfig get() {
 		return INSTANCE;
@@ -95,15 +96,15 @@ public final class FlmcConfig {
 		this.continentScale = clampFinite(this.continentScale, 1.0f, 0.4f, 4.0f);
 		this.climateScale = clampFinite(this.climateScale, 1.0f, 0.4f, 4.0f);
 		this.mountainHeightScale = clampFinite(this.mountainHeightScale, 1.0f, 0.35f, 1.6f);
-		this.maxMountainElevation = clampFinite(this.maxMountainElevation, 236.0f, 140.0f, 280.0f);
+		this.maxMountainElevation = clampFinite(this.maxMountainElevation, 232.0f, 140.0f, 280.0f);
 		this.volcanoFrequency = clampFinite(this.volcanoFrequency, 1.0f, 0.1f, 2.5f);
 		this.karstIntensity = clampFinite(this.karstIntensity, 1.0f, 0.1f, 1.6f);
 		this.rainShadowStrength = clampFinite(this.rainShadowStrength, 1.0f, 0.0f, 2.0f);
 		this.riverScale = clampFinite(this.riverScale, 1.0f, 0.5f, 3.0f);
 		this.lakeFrequency = clampFinite(this.lakeFrequency, 1.0f, 0.0f, 2.0f);
 		this.maxStructureElevation = Math.clamp(this.maxStructureElevation, 80, 220);
-		this.maxStructureInnerSlopeDelta = Math.clamp(this.maxStructureInnerSlopeDelta, 2, 16);
-		this.maxStructureOuterSlopeDelta = Math.clamp(this.maxStructureOuterSlopeDelta, 4, 24);
+		this.maxStructureAdjacentStepDelta = Math.clamp(this.maxStructureAdjacentStepDelta, 2, 8);
+		this.maxStructureOuterSlopeDelta = Math.clamp(this.maxStructureOuterSlopeDelta, 4, 20);
 	}
 
 	private static float clampFinite(float value, float fallback, float min, float max) {
