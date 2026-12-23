@@ -92,6 +92,7 @@ public record TectonicFieldFunction(FieldType field) implements DensityFunction 
 		HUMID_KARST_MASK("humid_karst_mask", false, Interval.of(0.0f, 1.0f)),
 		RIVER_MASK("river_mask", false, Interval.of(0.0f, 1.0f)),
 		SWAMP_MASK("swamp_mask", false, Interval.of(0.0f, 1.0f)),
+		BEACH_SAND_MASK("beach_sand_mask", false, Interval.of(0.0f, 1.0f)),
 
 		EROSION_ROUTER_3D("erosion_router_3d", true, Interval.of(-1.0f, 1.0f)),
 		RIDGES_ROUTER_3D("ridges_router_3d", true, Interval.of(-1.05f, 1.05f)),
@@ -141,6 +142,7 @@ public record TectonicFieldFunction(FieldType field) implements DensityFunction 
 				case HUMID_KARST_MASK -> col.humidKarstMask;
 				case RIVER_MASK -> col.riverMask;
 				case SWAMP_MASK -> col.swampMask;
+				case BEACH_SAND_MASK -> col.beachSandMask;
 				default -> 0.0f;
 			};
 		}

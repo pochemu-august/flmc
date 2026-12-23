@@ -36,10 +36,11 @@ public final class TectonicWorldModel {
 	private static final float TERRAIN_VERTICAL_DENSITY_SCALE = 1.0f / 28.0f;
 
 	private static final double PLATE_WARP_BLOCKS = 125.0;
-	private static final double SHORELINE_COVE_WARP_BLOCKS = 34.0;
+	private static final double SHORELINE_COVE_WARP_BLOCKS = 38.0;
 	private static final double MOUNTAIN_WARP_BLOCKS = 85.0;
-	private static final double RIVER_WARP_MACRO_BLOCKS = 150.0;
-	private static final double RIVER_WARP_MEANDER_BLOCKS = 28.0;
+	private static final double RIVER_WARP_MACRO_BLOCKS = 390.0;
+	private static final double RIVER_WARP_MEANDER_BLOCKS = 118.0;
+	private static final double RIVER_WARP_FINE_BLOCKS = 30.0;
 
 	private static final int L1_CACHE_SLOTS = 512;
 	private static final int L1_CACHE_MASK = L1_CACHE_SLOTS - 1;
@@ -89,12 +90,13 @@ public final class TectonicWorldModel {
 	// Stratovolcano radial gullies
 	private final Noise volcanoRadialNoise;
 
-	// Real-world macro synoptic climate belts (ultra-clean regional zones without small blotchy confetti!)
+	// Real-world macro synoptic latitude belts + regional woodland/grassland landscape mosaic
 	private final Noise windAngleNoise;
 	private final Noise temperatureSynopticNoise;
 	private final Noise temperatureRegionalNoise;
 	private final Noise humiditySynopticNoise;
 	private final Noise humidityRegionalNoise;
+	private final Noise forestMosaicNoise;
 	private final Noise biomeEdgeDitherNoise;
 
 	// Karst provinces
@@ -102,9 +104,11 @@ public final class TectonicWorldModel {
 	private final Noise mesaCaprockNoise;
 	private final Noise coastalKarstHillNoise;
 
-	// Hydrology (continuous rivers, glacial U-troughs, lakes with islands, lowland swamps)
+	// Hydrology (winding S-curve meandering rivers, lakes with sandy beaches/islands, lowland swamps)
 	private final Noise riverWarpXNoise;
 	private final Noise riverWarpZNoise;
+	private final Noise riverMeanderXNoise;
+	private final Noise riverMeanderZNoise;
 	private final Noise riverNetworkNoise;
 	private final Noise lakeBasinNoise;
 	private final Noise lakeIslandNoise;
@@ -158,16 +162,20 @@ public final class TectonicWorldModel {
 		this.temperatureSynopticNoise = createNoise(ctx, "temperature_synoptic", -12, 1.45, 0.45);
 		this.temperatureRegionalNoise = createNoise(ctx, "temperature_regional", -10, 1.0, 0.30);
 		this.humiditySynopticNoise = createNoise(ctx, "humidity_synoptic", -12, 1.40, 0.50);
-		this.humidityRegionalNoise = createNoise(ctx, "humidity_regional", -10, 1.0, 0.35);
+		this.humidityRegionalNoise = createNoise(ctx, "humidity_regional", -10, 1.0, 0.45);
+		// Landscape-scale (~350-700 block) open plains / meadow clearings / forest groves mosaic so dark forests never span continents
+		this.forestMosaicNoise = createNoise(ctx, "forest_mosaic", -8, 1.15, 0.55, 0.25);
 		this.biomeEdgeDitherNoise = createNoise(ctx, "biome_edge_dither", -5, 1.0, 0.45);
 
 		this.karstProvinceNoise = createNoise(ctx, "karst_province", -10, 1.2, 0.65);
 		this.mesaCaprockNoise = createNoise(ctx, "karst_mesa", -7, 1.0, 0.48);
 		this.coastalKarstHillNoise = createNoise(ctx, "karst_coastal_hills", -7, 1.0, 0.45);
 
-		// Wide-spaced major river watersheds (-11 = 2048 blocks fundamental -> rivers every ~2,000-3,200 blocks!)
-		this.riverWarpXNoise = createNoise(ctx, "river_warp_x", -10, 1.0, 0.55, 0.25);
-		this.riverWarpZNoise = createNoise(ctx, "river_warp_z", -10, 1.0, 0.55, 0.25);
+		// Wide-spaced major river watersheds (-11) with multi-scale valley bends (-9) and S-curve oxbow meanders (-7)!
+		this.riverWarpXNoise = createNoise(ctx, "river_warp_x", -9, 1.1, 0.55, 0.25);
+		this.riverWarpZNoise = createNoise(ctx, "river_warp_z", -9, 1.1, 0.55, 0.25);
+		this.riverMeanderXNoise = createNoise(ctx, "river_meander_x", -7, 1.15, 0.50);
+		this.riverMeanderZNoise = createNoise(ctx, "river_meander_z", -7, 1.15, 0.50);
 		this.riverNetworkNoise = createNoise(ctx, "river_network", -11, 1.30, 0.28);
 		this.lakeBasinNoise = createNoise(ctx, "lake_basin", -9, 1.1, 0.55);
 		this.lakeIslandNoise = createNoise(ctx, "lake_islands", -7, 1.0, 0.50, 0.22);
@@ -302,28 +310,29 @@ public final class TectonicWorldModel {
 		float gullyCrest = GeoMath.craggyRidge(this.erosionGullyNoise.get(x * 0.74, z * 0.74), 1.28f);
 		float microDetail = this.microSurfaceNoise.get(x * 0.72, z * 0.72);
 
-		// Positive-only 2D dune & coastal hillock undulation [0 .. +1] active IMMEDIATELY onshore (cont > 0.01)
-		// so coastal deserts, plains, and beaches NEVER form ruler-straight parallel 1-block contour steps,
-		// while staying gentle (Y = 65..72) so coasts lead into broad coastal plains instead of steep hills!
+		// Gentle beach foreshore ripples + back-beach coastal dunes (active behind the sandy foreshore so the beach itself
+		// slopes naturally from Y = 63.2 at the water's edge up to Y = 66.5 at the wavy dune/forest border!)
+		float beachSandRipples = (0.5f + 0.5f * microDetail) * 0.65f + (0.5f + 0.5f * mesoDetail) * 0.55f;
 		float positiveCoastalDunes = (0.5f + 0.5f * rolling) * 2.8f
 			+ (0.5f + 0.5f * mesoDetail) * 1.9f
 			+ gullyCrest * 1.5f
 			+ (0.5f + 0.5f * microDetail) * 0.8f;
 
-		// Continuous bathymetry & continental base curve anchored strictly at Y = 63.0 when cont == 0.0:
-		float abyssalToShelf = GeoMath.smootherstep(-1.05f, -0.44f, cont) * 34.0f;    // -11 -> +23
-		float shelfToNearshore = GeoMath.smootherstep(-0.46f, -0.06f, cont) * 33.0f;  // +23 -> +56
-		float nearshoreToBeach = GeoMath.smootherstep(-0.08f, 0.028f, cont) * 8.6f;   // +56 -> +64.6 (crosses 63.0 right at cont ~ 0.0)
-		float coastalPlainRise = GeoMath.smootherstep(0.015f, 0.26f, cont) * 5.2f;    // +64.6 -> +69.8
-		float deepInteriorRise = GeoMath.smootherstep(0.22f, 0.88f, cont) * 10.5f;    // +69.8 -> +80.3
-		float smoothBase = -11.0f + abyssalToShelf + shelfToNearshore + nearshoreToBeach + coastalPlainRise + deepInteriorRise;
+		// Continuous bathymetry & gentle beach berm curve anchored strictly at Y = 63.0 when cont == 0.0:
+		float abyssalToShelf = GeoMath.smootherstep(-1.05f, -0.44f, cont) * 34.0f;      // -11 -> +23
+		float shelfToNearshore = GeoMath.smootherstep(-0.46f, -0.06f, cont) * 32.5f;    // +23 -> +55.5
+		float nearshoreToWaterline = GeoMath.smootherstep(-0.075f, 0.003f, cont) * 7.8f;// +55.5 -> +63.3 (crosses 63.0 right at cont == 0.0)
+		float beachBermSlope = GeoMath.smootherstep(0.001f, 0.022f, cont) * 2.9f;       // +63.3 -> +66.2 across the 15-22 block sandy beach!
+		float coastalPlainRise = GeoMath.smootherstep(0.018f, 0.24f, cont) * 4.6f;      // +66.2 -> +70.8
+		float deepInteriorRise = GeoMath.smootherstep(0.20f, 0.88f, cont) * 10.2f;      // +70.8 -> +81.0
+		float smoothBase = -11.0f + abyssalToShelf + shelfToNearshore + nearshoreToWaterline + beachBermSlope + coastalPlainRise + deepInteriorRise;
 
-		// Occasional rocky coastal headlands (~18% of coasts; ~82% of coasts are gentle sandy beaches & plains)
+		// Occasional rocky coastal headlands (~16% of coasts; ~84% of coasts are golden sandy beaches!)
 		float cliffRaw = this.coastalCliffNoise.get(x * 0.55, z * 0.55);
 		float mountainBarrier = sampleMountainBarrier(x, z, cont);
 		float headlandCoastEnvelope = GeoMath.smootherstep(-0.004f, 0.055f, cont)
 			* (1.0f - GeoMath.smootherstep(0.14f, 0.42f, cont));
-		float cliffStrength = GeoMath.smootherstep(0.42f, 0.74f, cliffRaw + mountainBarrier * 0.35f);
+		float cliffStrength = GeoMath.smootherstep(0.45f, 0.76f, cliffRaw + mountainBarrier * 0.35f);
 		float coastalCliffMask = cliffStrength * headlandCoastEnvelope;
 		float headlandAdd = coastalCliffMask * (13.0f + Math.max(0.0f, cliffRaw) * 11.0f + mesoDetail * 2.0f);
 
@@ -332,20 +341,25 @@ public final class TectonicWorldModel {
 		float oceanFloorRelief = rolling * 2.6f * underwaterDetailMask;
 
 		// Regional hilliness modulation: vast flat/gently-rolling plains (Y ~ 66..78) alternate naturally with
-		// scenic rolling hill country (Y ~ 78..102), without turning every landmass into a mountain!
+		// scenic rolling hill country (Y ~ 78..102), while dunes start right behind the sandy foreshore (cont > 0.022)!
 		float hilliness = 0.38f + 0.62f * GeoMath.smootherstep(-0.22f, 0.46f, this.uplandProvinceNoise.get(x * 0.48, z * 0.48));
-		float onshoreGate = GeoMath.smootherstep(0.005f, 0.065f, cont);
+		float foreshoreRippleGate = GeoMath.smootherstep(0.002f, 0.014f, cont);
+		float backBeachDuneGate = GeoMath.smootherstep(0.014f, 0.065f, cont);
 		float inlandDepthGate = GeoMath.smootherstep(0.09f, 0.42f, cont);
 		float inlandExtraRelief = inlandDepthGate * (
 			hilliness * (rolling * 5.8f + (gullyCrest - 0.42f) * 4.4f)
 			+ mesoDetail * 2.2f
 			+ microDetail * 0.75f
 		);
-		float rawLandElev = smoothBase + headlandAdd + onshoreGate * positiveCoastalDunes + inlandExtraRelief;
+		float rawLandElev = smoothBase + headlandAdd
+			+ foreshoreRippleGate * beachSandRipples
+			+ backBeachDuneGate * positiveCoastalDunes
+			+ inlandExtraRelief;
 
-		// Enforce strict dry-land floor >= MIN_DRY_LAND_ELEVATION (64.6) wherever cont > 0.03 (before rivers/lakes/swamps)
-		float strictDryLandGate = GeoMath.smootherstep(0.015f, 0.055f, cont);
-		float dryLandProtected = GeoMath.softMax(rawLandElev, MIN_DRY_LAND_ELEVATION, 1.2f);
+		// Enforce strict dry-land floor: >= 63.75 right on the beach foreshore (cont > 0.008) rising to >= 64.8 inland
+		float strictDryLandGate = GeoMath.smootherstep(0.006f, 0.032f, cont);
+		float minShoreFloor = GeoMath.lerp(63.75f, MIN_DRY_LAND_ELEVATION + 0.2f, GeoMath.smootherstep(0.012f, 0.055f, cont));
+		float dryLandProtected = GeoMath.softMax(rawLandElev, minShoreFloor, 0.85f);
 		float baseElev = GeoMath.lerp(rawLandElev + oceanFloorRelief, dryLandProtected, strictDryLandGate);
 
 		// 2. Rare, Grand Multi-Octave Cordillera Mountain Chains (only ~8-11% of land, Y ~ 165-222, max <= 232)
@@ -406,9 +420,14 @@ public final class TectonicWorldModel {
 			+ this.temperatureRegionalNoise.get(cwx * 0.40, cwz * 0.40) * 0.14f;
 		float baseClimateTemp = calibrateRealWorldTemperature(synopticTemp) + dither;
 
-		float rawHumidity = this.humiditySynopticNoise.get(cwx * 0.38, cwz * 0.38) * 0.88f
-			+ this.humidityRegionalNoise.get(cwx * 0.42, cwz * 0.42) * 0.16f
-			+ rainShadow * 0.65f;
+		// Natural Landscape Forest / Grassland Mosaic (~45% open Plains/Meadows, ~46% mixed Forests, ~9% rare Dark Forests!)
+		double fwx = x + this.warpXNoise.get(x * 0.60, z * 0.60) * 65.0;
+		double fwz = z + this.warpZNoise.get(x * 0.60, z * 0.60) * 65.0;
+		float rawHumidity = this.humiditySynopticNoise.get(cwx * 0.38, cwz * 0.38) * 0.38f
+			+ this.humidityRegionalNoise.get(cwx * 0.48, cwz * 0.48) * 0.34f
+			+ this.forestMosaicNoise.get(fwx * 0.54, fwz * 0.54) * 0.48f
+			+ rainShadow * 0.55f
+			- 0.06f;
 		float synopticVeg = calibrateRealWorldHumidity(rawHumidity) + dither;
 
 		// 5. Stratovolcanoes
@@ -479,27 +498,30 @@ public final class TectonicWorldModel {
 
 		float preHydroElev = preKarstElev + karstAdd;
 
-		// 7. Wide-Spaced Major Rivers (-11 octave -> ~2,000-3,200 blocks apart, never chopping every 600 blocks!)
+		// 7. Naturally Winding S-Curve Meandering Rivers (multi-scale valley bends + oxbow meanders, zero straight canals!)
 		float riverScaleInv = 1.0f / cfg.riverScale;
 		double rwx = x * riverScaleInv
-			+ this.riverWarpXNoise.get(x * 0.50, z * 0.50) * RIVER_WARP_MACRO_BLOCKS
-			+ this.warpXNoise.get(x * 1.4, z * 1.4) * RIVER_WARP_MEANDER_BLOCKS;
+			+ this.riverWarpXNoise.get(x * 0.45, z * 0.45) * RIVER_WARP_MACRO_BLOCKS
+			+ this.riverMeanderXNoise.get(x * 0.68, z * 0.68) * RIVER_WARP_MEANDER_BLOCKS
+			+ this.mesoscaleDetailNoise.get(x * 0.85, z * 0.85) * RIVER_WARP_FINE_BLOCKS;
 		double rwz = z * riverScaleInv
-			+ this.riverWarpZNoise.get(x * 0.50, z * 0.50) * RIVER_WARP_MACRO_BLOCKS
-			+ this.warpZNoise.get(x * 1.4, z * 1.4) * RIVER_WARP_MEANDER_BLOCKS;
+			+ this.riverWarpZNoise.get(x * 0.45, z * 0.45) * RIVER_WARP_MACRO_BLOCKS
+			+ this.riverMeanderZNoise.get(x * 0.68 + 190.0, z * 0.68 - 140.0) * RIVER_WARP_MEANDER_BLOCKS
+			+ this.mesoscaleDetailNoise.get(x * 0.85 - 120.0, z * 0.85 + 210.0) * RIVER_WARP_FINE_BLOCKS;
 
 		float signedRiver = this.riverNetworkNoise.get(rwx * 0.38, rwz * 0.38);
 		float riverSignal = Math.abs(signedRiver);
-		float riverLandGate = GeoMath.smootherstep(-0.04f, 0.05f, cont)
+		float riverLandGate = GeoMath.smootherstep(-0.03f, 0.045f, cont)
 			* (1.0f - GeoMath.smootherstep(0.08f, 0.35f, volcanoProx));
 
 		float postHydroElev = preHydroElev;
 		float riverChannelMask = 0.0f;
 		float valleyInfluence = 0.0f;
+		float riverSandbarMask = 0.0f;
 
 		if (riverLandGate > 0.001f) {
 			float mountainRelief = GeoMath.clamp01((preHydroElev - 72.0f) / 95.0f);
-			float valleyThreshold = 0.026f + 0.044f * mountainRelief;
+			float valleyThreshold = 0.028f + 0.044f * mountainRelief;
 			if (riverSignal < valleyThreshold) {
 				float vt = riverSignal / valleyThreshold;
 				float uProfile = GeoMath.smootherstep(0.0f, 1.0f, vt);
@@ -510,7 +532,10 @@ public final class TectonicWorldModel {
 				}
 			}
 
-			float channelThreshold = 0.0080f + 0.0022f * (1.0f - mountainRelief);
+			// Organic river width variation: wider in flat lowland floodplains & coastal estuaries, narrower in uplands
+			float estuaryWiden = 0.32f * (1.0f - GeoMath.smootherstep(0.0f, 0.075f, Math.max(0.0f, cont)));
+			float widthMod = 0.82f + 0.34f * (0.5f + 0.5f * rolling) + estuaryWiden;
+			float channelThreshold = (0.0080f + 0.0022f * (1.0f - mountainRelief)) * widthMod;
 			if (riverSignal < channelThreshold) {
 				float ct = riverSignal / channelThreshold;
 				float bedProfile = 1.0f - GeoMath.smootherstep(0.0f, 1.0f, ct);
@@ -519,6 +544,11 @@ public final class TectonicWorldModel {
 				float inlandBiomeGate = GeoMath.smootherstep(0.01f, 0.08f, cont);
 				riverChannelMask = bedProfile * inlandBiomeGate * (1.0f - GeoMath.smootherstep(0.15f, 0.40f, volcanoProx));
 			}
+
+			// Natural sandy point-bars along gentle meandering river bends
+			float barZone = 1.0f - GeoMath.smootherstep(channelThreshold * 0.55f, channelThreshold * 1.45f, riverSignal);
+			float bendBarSelect = GeoMath.smootherstep(0.02f, 0.38f, mesoDetail);
+			riverSandbarMask = barZone * bendBarSelect * riverLandGate * (1.0f - mountainRelief);
 		}
 
 		// 8. Large Inland Lakes (strictly inland cont > 0.18, clean water bowl below Y = 61, emerging islands >= Y = 65)
@@ -579,13 +609,8 @@ public final class TectonicWorldModel {
 		float volcanoWarmGate = GeoMath.smootherstep(0.18f, 0.50f, volcanoProx);
 		float tempRouter = GeoMath.clampFinite(GeoMath.lerp(baseClimateTemp, volcanicGeothermalFloor, volcanoWarmGate), -1.0f, 1.0f, 0.0f);
 
-		// Conifer Taiga Snowline Buffer & Polar Slope Ice-Spikes Guard:
-		//   - Across the Sub-Arctic / Northern Boreal belt (temp in [-0.52 .. -0.28]), keep moisture in H3/H4 (>= +0.18)
-		//     so Snowy Plains transitions cleanly into Snowy Taiga -> Spruce/Pine Taiga BEFORE ever reaching orange autumn
-		//     Dappled Forest (T1+H0) or open Plains (T1+H1)!
-		//   - On polar hills & mountains (temp < -0.42 and Y > 73), keep moisture >= -0.26 (out of H0 < -0.35) so
-		//     ICE_SPIKES stays exclusively on flat polar lowlands and NEVER climbs up steep mountainsides!
-		float rawVeg = synopticVeg - volcanoProx * 0.22f;
+		// Open grassy river floodplains + Conifer Taiga Snowline Buffer + Polar Slope Ice-Spikes Guard:
+		float rawVeg = synopticVeg - volcanoProx * 0.22f - valleyInfluence * 0.16f;
 		float borealBufferBelt = GeoMath.smootherstep(-0.56f, -0.47f, tempRouter)
 			* (1.0f - GeoMath.smootherstep(-0.30f, -0.22f, tempRouter));
 		float coniferBufferedVeg = GeoMath.lerp(rawVeg, GeoMath.softMax(rawVeg, 0.20f, 0.05f), borealBufferBelt);
@@ -594,24 +619,43 @@ public final class TectonicWorldModel {
 		float polarSafeVeg = GeoMath.lerp(coniferBufferedVeg, GeoMath.softMax(coniferBufferedVeg, -0.26f, 0.04f), polarHillGate);
 		float vegRouter = GeoMath.clampFinite(polarSafeVeg, -1.0f, 1.0f, 0.0f);
 
-		// Strict Sea-Level-Coupled Continentalness Router with Clean Ocean Beaches:
-		//   - Underwater Y < 38.0            -> [-1.00 .. -0.46] (deep_*_ocean, strictly deep underwater)
-		//   - Underwater Y in [38.0 .. 62.0] -> [-0.46 .. -0.195] (*_ocean, NEVER spawns above Y = 62.0!)
-		//   - Shoreline  Y in [62.0 .. 67.6] -> [-0.195 .. -0.11] (clean continuous sandy beach / stony_shore at sea level 63)
-		//   - Dry Land   Y > 67.6            -> [-0.10 .. +0.85] (terrestrial biomes, including oceanic islands & volcanoes!)
-		//   - Inland basins (cont > 0.08, i.e. inland rivers, lakes, swamps) are protected >= +0.12 so they never become oceans.
-		float elevCont = -1.00f
+		// Guaranteed Real Sandy Beaches (ocean coasts, emerging islands, lake beaches, and meandering river sandbars)
+		// Synchronized 1:1 with the terrestrial biome tree-line at wavyBeachEdge (~15-22 blocks from the surf) so golden
+		// beach sand meets the wavy meadow/forest edge directly with ZERO bald green grass strip in between!
+		float wavyBeachEdge = 0.014f + 0.007f * (0.5f + 0.5f * mesoDetail) + 0.0035f * microDetail;
+		float oceanShoreSand = GeoMath.smootherstep(-0.045f, -0.008f, cont)
+			* (1.0f - GeoMath.smootherstep(wavyBeachEdge * 0.80f, wavyBeachEdge * 1.18f, cont));
+		float emergentIslandSand = (1.0f - GeoMath.smootherstep(-0.03f, 0.01f, cont))
+			* GeoMath.smootherstep(58.0f, 60.8f, finalSurfaceY)
+			* (1.0f - GeoMath.smootherstep(65.8f, 68.0f, finalSurfaceY));
+		float lakeShoreSand = GeoMath.smootherstep(0.03f, 0.20f, lakeMask)
+			* GeoMath.smootherstep(58.5f, 60.8f, finalSurfaceY)
+			* (1.0f - GeoMath.smootherstep(65.2f, 66.8f, finalSurfaceY));
+		float rawSandMask = Math.max(Math.max(oceanShoreSand, emergentIslandSand), Math.max(lakeShoreSand, riverSandbarMask));
+		float beachElevationWindow = GeoMath.smootherstep(56.5f, 59.0f, finalSurfaceY)
+			* (1.0f - GeoMath.smootherstep(67.2f, 69.5f, finalSurfaceY));
+		float cliffAndSwampClear = (1.0f - GeoMath.smootherstep(0.36f, 0.64f, coastalCliffMask))
+			* (1.0f - GeoMath.smootherstep(0.28f, 0.58f, swampMask));
+		float beachSandMask = GeoMath.clamp01(rawSandMask * beachElevationWindow * cliffAndSwampClear);
+
+		// Marine domain (cont < 0, including emerging oceanic islands/volcanoes): strictly underwater < -0.195 for Y < 61.8
+		float marineElevCont = -1.00f
 			+ 0.54f * GeoMath.smootherstep(8.0f, 38.0f, finalSurfaceY)
-			+ 0.265f * GeoMath.smootherstep(38.0f, 62.0f, finalSurfaceY)
-			+ 0.085f * GeoMath.smootherstep(62.0f, 67.6f, finalSurfaceY)
-			+ 0.21f * GeoMath.smootherstep(67.2f, 79.5f, finalSurfaceY)
-			+ 0.55f * GeoMath.smootherstep(0.10f, 0.85f, Math.max(0.0f, cont));
-		float cliffShoreShift = 0.05f * GeoMath.smootherstep(0.32f, 0.68f, coastalCliffMask)
+			+ 0.260f * GeoMath.smootherstep(38.0f, 62.0f, finalSurfaceY)
+			+ 0.090f * GeoMath.smootherstep(62.0f, 66.0f, finalSurfaceY)
+			+ 0.20f * GeoMath.smootherstep(65.8f, 75.5f, finalSurfaceY);
+		// Continental domain (cont >= 0): beach biome [-0.19 .. -0.11] ends RIGHT at wavyBeachEdge (~15-22 blocks onshore),
+		// immediately entering terrestrial forest/plains biomes along a wavy organic tree line (never dipping back to beach inland!)
+		float normalizedBeachT = cont / Math.max(0.008f, wavyBeachEdge);
+		float continentalCont = -0.192f
+			+ 0.085f * GeoMath.smootherstep(-0.08f, 1.00f, normalizedBeachT)
+			+ 0.220f * GeoMath.smootherstep(0.92f, 3.80f, normalizedBeachT)
+			+ 0.540f * GeoMath.smootherstep(0.08f, 0.85f, Math.max(0.0f, cont));
+		float cliffShoreShift = 0.045f * GeoMath.smootherstep(0.35f, 0.70f, coastalCliffMask)
 			* GeoMath.smootherstep(62.0f, 66.0f, finalSurfaceY);
-		float coastalCont = elevCont + cliffShoreShift;
-		float inlandProtectedCont = GeoMath.softMax(coastalCont, 0.12f, 0.04f);
+		float shoreDomainBlend = GeoMath.smootherstep(-0.006f, 0.014f, cont);
 		float contRouter = GeoMath.clampFinite(
-			GeoMath.lerp(coastalCont, inlandProtectedCont, GeoMath.smootherstep(0.075f, 0.145f, cont)),
+			GeoMath.lerp(marineElevCont, continentalCont, shoreDomainBlend) + cliffShoreShift,
 			-1.15f, 1.0f, 0.0f
 		);
 
@@ -692,6 +736,7 @@ public final class TectonicWorldModel {
 		out.humidKarstMask = humidKarstMask;
 		out.riverMask = riverChannelMask;
 		out.swampMask = swampMask;
+		out.beachSandMask = beachSandMask;
 	}
 
 	private record VolcanoSample(float targetElevation, float proximity, float craterMask) {

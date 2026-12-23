@@ -32,6 +32,7 @@ public final class TectonicColumn {
 
 	public float riverMask;
 	public float swampMask;
+	public float beachSandMask;
 
 	/**
 	 * Invalidates this cache slot.

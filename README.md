@@ -11,7 +11,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.4.1-2ea44f?logo=minecraft&logoColor=white)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric_Loader-0.20.1%2B-dbd0b4?logo=fabric&logoColor=black)](https://fabricmc.net/)
 [![Java](https://img.shields.io/badge/Java-25%2B-ed8b00?logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Version](https://img.shields.io/badge/Version-1.0.4%2B26.4.1-4b8bbe)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.0.5%2B26.4.1-4b8bbe)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>

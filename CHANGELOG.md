@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.0.5+26.4.1] - 2026-12-23
+
+### Fixed
+- **Guaranteed Real Sandy Beaches & Natural Coastal Tree-Line Transition:** Added a dedicated `flmc:beach_sand_mask` density field wired directly into `geological_strata.json` (`sand` / `sandstone`, or `red_sand` in badlands) across gentle ocean shorelines, emerging islands, lake shores, and river sandbars (`Y ≈ 58..67`), paired with a smooth `Y = 63.2 -> 66.6` beach berm profile and peninsula-safe monotonic `contRouter`. Eliminates grass poking into ocean surf, eliminates the 35-block bald tree-less grass strip and straight contour tree wall behind coasts, and prevents inland peninsula hollows from turning into `minecraft:beach` with stranded shipwrecks.
+- **Natural Forest / Open Plains Landscape Mosaic (No More Continent-Wide Dark Forests):** Combined regional moisture (`-10`) with a mesoscale (`-8`, `~350–700` block) woodland/clearing mosaic and open grassy river floodplains so open `plains`, `meadow`, and `flower_forest` clearings alternate naturally with oak/birch woods while dense `dark_forest` stays confined to compact deep-woodland pockets (`~8–14%` instead of `3,500`-block carpets).
+- **S-Curve Meandering Rivers (No Straight Man-Made Canals):** Upgraded river coordinate warping to multi-scale valley bends (`-9`, `390` blocks) + classic sinuous S-curve oxbow meanders (`-7`, `118` blocks) + natural floodplain/estuary width modulation and sandy river-bend point-bars.
+
+> **Кратко на русском (`1.0.5+26.4.1`):** вдоль всех пологих морских побережий, озёр и речных отмелей добавлена гарантированная генерация песчаных пляжей через `flmc:beach_sand_mask` и `geological_strata.json` (убрана трава у кромки прибоя, убрана 35-блочная лысая полоса с прямой как по линейке стеной леса и исключены песчаные «чаши» с кораблями внутри лесных полуостровов); «бесконечные тёмные леса» разбиты на живую природную мозаику открытых равнин, лугов, речных пойм и рощ (`~350–700` блоков); прямые как искусственный канал реки заменены на естественно извивающиеся меандрирующие русла с расширением в устьях.
+
+---
+
 ## [1.0.4+26.4.1] - 2026-12-23
 
 ### Fixed
@@ -51,6 +62,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - Initial clean-room tectonic Overworld generator for **Minecraft `26.4.1`** (Fabric, data pack format `129`).
 
+[1.0.5+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.4...v1.0.5
 [1.0.4+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.3...v1.0.4
 [1.0.3+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.2...v1.0.3
 [1.0.2+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.1...v1.0.2

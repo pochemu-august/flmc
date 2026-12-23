@@ -92,7 +92,7 @@ public class FlmcWorldgenTest {
 			"flmc_test",
 			Component.literal("FLMC Resources"),
 			PackSource.BUILT_IN,
-			Optional.of(new KnownPack("flmc", "flmc", "1.0.4"))
+			Optional.of(new KnownPack("flmc", "flmc", "1.0.5"))
 		);
 		Path resourcesRoot = Path.of("src", "main", "resources").toAbsolutePath();
 		assertTrue(resourcesRoot.toFile().isDirectory(), "src/main/resources must exist");
@@ -191,6 +191,105 @@ public class FlmcWorldgenTest {
 			}
 		}
 		assertTrue(shorelineSamples > 1000, "Expected abundant shoreline/water samples");
+	}
+
+	@Test
+	void testGuaranteedShorelineBeachSandAndForestPlainsMosaic() {
+		Registry<MultiNoiseBiomeSourceParameterList> paramLists = worldRegistries.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
+		Registry<DensityFunction> dfReg = worldRegistries.lookupOrThrow(Registries.DENSITY_FUNCTION);
+
+		SamplerContext ctx = SamplerContext.EMPTY_UNCACHED;
+		DensitySamplerSet samplers = randomState.samplersWithContext(ctx);
+		Climate.Sampler climateSampler = randomState.createClimateSampler(ctx);
+		MultiNoiseBiomeSource biomeSource = MultiNoiseBiomeSource.createFromPreset(
+			paramLists.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD)
+		);
+
+		DensitySampler.Bound elevSampler = samplers.get(dfReg.getValueOrThrow(ResourceKey.create(Registries.DENSITY_FUNCTION, FlmcMod.id("surface_elevation"))));
+		DensitySampler.Bound beachSandSampler = samplers.get(dfReg.getValueOrThrow(ResourceKey.create(Registries.DENSITY_FUNCTION, FlmcMod.id("beach_sand_mask"))));
+		DensitySampler.Bound cliffSampler = samplers.get(dfReg.getValueOrThrow(ResourceKey.create(Registries.DENSITY_FUNCTION, FlmcMod.id("coastal_cliff_mask"))));
+		DensitySampler.Bound contSampler = samplers.get(dfReg.getValueOrThrow(ResourceKey.create(Registries.DENSITY_FUNCTION, FlmcMod.id("continents"))));
+		DensitySampler.Bound tempSampler = samplers.get(dfReg.getValueOrThrow(ResourceKey.create(Registries.DENSITY_FUNCTION, FlmcMod.id("temperature"))));
+
+		int nonCliffOceanEdges = 0;
+		int sandyOceanEdges = 0;
+		int temperateTotal = 0;
+		int temperateOpenGrassland = 0;
+		int temperateDarkForest = 0;
+
+		// 1. Exact 4-block transect scan to test EVERY ocean-to-land shoreline crossing right at the surf edge!
+		for (int z = -12000; z <= 12000; z += 250) {
+			float prevElev = elevSampler.sampleValue(-12000, 64, z);
+			for (int x = -11996; x <= 12000; x += 4) {
+				float currElev = elevSampler.sampleValue(x, 64, z);
+				boolean crossedWaterline = (prevElev < 63.0f && currElev >= 63.0f) || (prevElev >= 63.0f && currElev < 63.0f);
+				if (crossedWaterline) {
+					int landX = currElev >= 63.0f ? x : (x - 4);
+					int waterX = currElev < 63.0f ? x : (x - 4);
+					int farWaterX = currElev < 63.0f ? (x + 28) : (x - 32);
+					// Confirm this is an ocean/bay shoreline (not a narrow inland river)
+					boolean isOceanCoast = contSampler.sampleValue(farWaterX, 64, z) < -0.19f
+						&& elevSampler.sampleValue(waterX, 64, z) < 62.95f;
+					float cliff = cliffSampler.sampleValue(landX, 64, z);
+					int surfY = Math.max(63, Math.round(elevSampler.sampleValue(landX, 64, z)));
+					ResourceKey<Biome> shoreBiome = biomeSource.getNoiseBiome(climateSampler.sample(landX >> 2, (surfY + 2) >> 2, z >> 2))
+						.unwrapKey().orElseThrow();
+					if (isOceanCoast && cliff < 0.28f && !shoreBiome.equals(Biomes.SWAMP) && !shoreBiome.equals(Biomes.MANGROVE_SWAMP)) {
+						nonCliffOceanEdges++;
+						if (beachSandSampler.sampleValue(landX, 64, z) >= 0.35f) {
+							sandyOceanEdges++;
+						}
+					}
+				}
+				prevElev = currElev;
+			}
+		}
+
+		// 2. 2D continental survey for inland peninsula beach/shipwreck prevention & Temperate forest/plains mosaic
+		for (int x = -12000; x <= 12000; x += 64) {
+			for (int z = -12000; z <= 12000; z += 64) {
+				float elev = elevSampler.sampleValue(x, 64, z);
+				float cont = contSampler.sampleValue(x, 64, z);
+				float temp = tempSampler.sampleValue(x, 64, z);
+				int surfY = Math.max(63, Math.round(elev));
+
+				ResourceKey<Biome> biomeKey = biomeSource.getNoiseBiome(climateSampler.sample(x >> 2, (surfY + 2) >> 2, z >> 2))
+					.unwrapKey().orElseThrow();
+
+				// Inland peninsula/continent columns (cont >= +0.10) must NEVER drop back into minecraft:beach (no inland shipwrecks!)
+				if (cont >= 0.10f) {
+					assertFalse(
+						biomeKey.equals(Biomes.BEACH) || biomeKey.equals(Biomes.SNOWY_BEACH),
+						"Unexpected inland beach biome at (" + x + "," + z + ") with cont=" + cont + ", elev=" + elev
+					);
+				}
+
+				// Temperate belt landscape mosaic: open grasslands/meadows must be abundant and dark_forest must NOT blanket continents!
+				if (elev >= 65.5f && temp >= -0.15f && temp < 0.20f && cont >= 0.05f) {
+					temperateTotal++;
+					if (biomeKey.equals(Biomes.PLAINS) || biomeKey.equals(Biomes.SUNFLOWER_PLAINS)
+						|| biomeKey.equals(Biomes.MEADOW) || biomeKey.equals(Biomes.FLOWER_FOREST)) {
+						temperateOpenGrassland++;
+					}
+					if (biomeKey.equals(Biomes.DARK_FOREST)) {
+						temperateDarkForest++;
+					}
+				}
+			}
+		}
+
+		assertTrue(nonCliffOceanEdges >= 40, "Expected >= 40 ocean shoreline crossings, got " + nonCliffOceanEdges);
+		double sandyBeachRatio = 100.0 * sandyOceanEdges / nonCliffOceanEdges;
+		assertTrue(temperateTotal > 2000);
+		double openGrassPct = 100.0 * temperateOpenGrassland / temperateTotal;
+		double darkForestPct = 100.0 * temperateDarkForest / temperateTotal;
+		System.out.printf(
+			"[FLMC v1.0.5 Coast & Mosaic] sandyCoastlines=%.1f%%, tempOpenPlains/Meadows=%.1f%%, tempDarkForest=%.1f%%%n",
+			sandyBeachRatio, openGrassPct, darkForestPct
+		);
+		assertTrue(sandyBeachRatio >= 88.0, "Non-cliff ocean shorelines must have guaranteed beach sand (>=88%), got " + sandyBeachRatio + "%");
+		assertTrue(openGrassPct >= 25.0, "Temperate belt needs spacious open plains/meadows (>=25%), got " + openGrassPct + "%");
+		assertTrue(darkForestPct <= 20.0, "Dark Forest should form compact woodland pockets (<=20%), got " + darkForestPct + "%");
 	}
 
 	@Test
