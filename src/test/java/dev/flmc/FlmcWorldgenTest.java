@@ -92,7 +92,7 @@ public class FlmcWorldgenTest {
 			"flmc_test",
 			Component.literal("FLMC Resources"),
 			PackSource.BUILT_IN,
-			Optional.of(new KnownPack("flmc", "flmc", "1.0.5"))
+			Optional.of(new KnownPack("flmc", "flmc", "1.1.0"))
 		);
 		Path resourcesRoot = Path.of("src", "main", "resources").toAbsolutePath();
 		assertTrue(resourcesRoot.toFile().isDirectory(), "src/main/resources must exist");
@@ -290,6 +290,97 @@ public class FlmcWorldgenTest {
 		assertTrue(sandyBeachRatio >= 88.0, "Non-cliff ocean shorelines must have guaranteed beach sand (>=88%), got " + sandyBeachRatio + "%");
 		assertTrue(openGrassPct >= 25.0, "Temperate belt needs spacious open plains/meadows (>=25%), got " + openGrassPct + "%");
 		assertTrue(darkForestPct <= 20.0, "Dark Forest should form compact woodland pockets (<=20%), got " + darkForestPct + "%");
+	}
+
+	@Test
+	void testPlanetaryLatitudeNorthSouthGradientAndUnbrokenWinter() {
+		Registry<MultiNoiseBiomeSourceParameterList> paramLists = worldRegistries.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
+		Registry<DensityFunction> dfReg = worldRegistries.lookupOrThrow(Registries.DENSITY_FUNCTION);
+
+		SamplerContext ctx = SamplerContext.EMPTY_UNCACHED;
+		DensitySamplerSet samplers = randomState.samplersWithContext(ctx);
+		Climate.Sampler climateSampler = randomState.createClimateSampler(ctx);
+		MultiNoiseBiomeSource biomeSource = MultiNoiseBiomeSource.createFromPreset(
+			paramLists.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD)
+		);
+
+		DensitySampler.Bound elevSampler = samplers.get(dfReg.getValueOrThrow(ResourceKey.create(Registries.DENSITY_FUNCTION, FlmcMod.id("surface_elevation"))));
+		DensitySampler.Bound tempSampler = samplers.get(dfReg.getValueOrThrow(ResourceKey.create(Registries.DENSITY_FUNCTION, FlmcMod.id("temperature"))));
+
+		// 1. Verify Zonal Planetary Compass Gradient averaged East-West across [-10,000 .. +10,000]:
+		//    Z = 0      -> Mild Temperate (~46 deg N)
+		//    Z = -5,650 -> North Pole Arctic Winter (< -0.55)
+		//    Z = +5,350 -> Equatorial / Subtropical Warmth (> +0.40)
+		double sumNorthPole = 0.0;
+		double sumMidSpawn = 0.0;
+		double sumEquator = 0.0;
+		int xSamples = 0;
+		for (int x = -10000; x <= 10000; x += 400) {
+			sumNorthPole += tempSampler.sampleValue(x, 64, -5650);
+			sumMidSpawn += tempSampler.sampleValue(x, 64, 0);
+			sumEquator += tempSampler.sampleValue(x, 64, 5350);
+			xSamples++;
+		}
+		double meanPoleTemp = sumNorthPole / xSamples;
+		double meanSpawnTemp = sumMidSpawn / xSamples;
+		double meanEqTemp = sumEquator / xSamples;
+		System.out.printf(
+			"[FLMC v1.1.0 Planetary Meridians] NorthPole(Z=-5650)=%.2f, SpawnTemperate(Z=0)=%.2f, Equator(Z=+5350)=%.2f%n",
+			meanPoleTemp, meanSpawnTemp, meanEqTemp
+		);
+		assertTrue(meanPoleTemp < -0.55, "North Pole belt (Z=-5650) should be deep Arctic winter (< -0.55), got " + meanPoleTemp);
+		assertTrue(meanSpawnTemp >= -0.14 && meanSpawnTemp <= 0.22, "Spawn belt (Z=0) should sit in Mild Temperate, got " + meanSpawnTemp);
+		assertTrue(meanEqTemp > 0.42, "Equatorial belt (Z=+5350) should be warm/tropical (> +0.42), got " + meanEqTemp);
+
+		// 2. Verify ZERO snowless green holes (T0+H4 Biomes.TAIGA bug) inside deep Arctic Winter (temp < -0.49)
+		//    and ZERO tiny isolated 25-block DAPPLED_FOREST dots stranded on all 4 sides in open PLAINS!
+		int winterLandSamples = 0;
+		Set<ResourceKey<Biome>> woodlandNeighbors = Set.of(
+			Biomes.DAPPLED_FOREST, Biomes.FOREST, Biomes.TAIGA,
+			Biomes.OLD_GROWTH_PINE_TAIGA, Biomes.OLD_GROWTH_SPRUCE_TAIGA, Biomes.BIRCH_FOREST
+		);
+		for (int x = -12000; x <= 12000; x += 64) {
+			for (int z = -12000; z <= 12000; z += 64) {
+				float elev = elevSampler.sampleValue(x, 64, z);
+				float temp = tempSampler.sampleValue(x, 64, z);
+				int surfY = Math.max(63, Math.round(elev));
+				ResourceKey<Biome> key = biomeSource.getNoiseBiome(climateSampler.sample(x >> 2, (surfY + 2) >> 2, z >> 2))
+					.unwrapKey().orElseThrow();
+
+				if (elev >= 65.5f && temp < -0.49f) {
+					winterLandSamples++;
+					final int fx = x;
+					final int fz = z;
+					assertTrue(
+						FROZEN_SURFACE_BIOMES.contains(key),
+						() -> String.format("Snowless hole %s inside Arctic winter at (%d,%d), temp=%.2f, elev=%.1f", key.identifier(), fx, fz, temp, elev)
+					);
+				}
+
+				if (key.equals(Biomes.DAPPLED_FOREST)) {
+					int[][] dirs = {{96, 0}, {-96, 0}, {0, 96}, {0, -96}};
+					boolean connectedToWoodland = false;
+					for (int[] d : dirs) {
+						int nx = x + d[0];
+						int nz = z + d[1];
+						int ny = Math.max(63, Math.round(elevSampler.sampleValue(nx, 64, nz)));
+						ResourceKey<Biome> nKey = biomeSource.getNoiseBiome(climateSampler.sample(nx >> 2, (ny + 2) >> 2, nz >> 2))
+							.unwrapKey().orElseThrow();
+						if (woodlandNeighbors.contains(nKey)) {
+							connectedToWoodland = true;
+							break;
+						}
+					}
+					final int fx = x;
+					final int fz = z;
+					assertTrue(
+						connectedToWoodland,
+						() -> String.format("Isolated tiny DAPPLED_FOREST dot stranded in open field at (%d,%d)", fx, fz)
+					);
+				}
+			}
+		}
+		assertTrue(winterLandSamples > 500, "Expected abundant Arctic winter land samples, got " + winterLandSamples);
 	}
 
 	@Test

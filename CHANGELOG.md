@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.0+26.4.1] - 2026-12-23
+
+### Added
+- **Spherical Planetary Climate, Latitude & Oceanity Simulation (`enablePlanetaryLatitude`, `planetPoleToEquatorBlocks`):**
+  - Replaced random temperature blobs with a true **spherical planetary latitude engine** (`North <-> South` along `Z` with organic Rossby jet-stream meanders, `West <-> East` prevailing Coriolis winds + maritime/continental oceanity across `X` and `Z`):
+    - **Spawn (`Z ≈ 0`)**: Mild Temperate Mid-Latitudes (`~46° N` — Plains, Meadows, Oak/Birch/Flower Forests, sandy coasts).
+    - **North (`-Z`)**: Progressively cools through Regional Autumn `Dappled Forest` -> Boreal Pine/Spruce `Taiga` -> `Snowy Taiga` -> unbroken **Arctic Polar Winter (`Z ≈ -5,650`)**.
+    - **South (`+Z`)**: Progressively warms through Mediterranean/Subtropical `Savanna` -> dry **Horse-Latitude `Desert`s & Red-Rock `Badlands` (`Z ≈ +3,600`)** -> humid **Equatorial ITCZ Rainforest `Jungle`s & `Mangrove Swamp`s (`Z ≈ +5,350`)**, wrapping seamlessly into the Southern Hemisphere up to `±30,000,000` blocks.
+  - **Maritime vs Continental Physics:** Oceans moderate coastal temperatures and supply maritime moisture to windward coasts (Westerlies `+X` in mid-latitudes, Trade Winds `-X` in tropics), while deep continental interiors and leeward mountain rain-shadows dry out into steppes, prairies, and interior deserts.
+
+### Fixed
+- **Eliminated Green Snowless Holes Inside Winter Biomes:** Capped Arctic Winter (`T0 < -0.45`) moisture strictly below `+0.25` (preventing vanilla `OverworldBiomeBuilder`'s `T0 + H4 -> Biomes.TAIGA` unfrozen green holes inside `snowy_taiga`) and removed high-frequency dither from temperature.
+- **Eliminated Tiny Isolated `Dappled Forest` Dots in Open Fields:** Kept normal `T1` grasslands cleanly in `H1` (`>= -0.28`, pure `PLAINS`) and routed `dappled_forest` exclusively into broad (`~800–1,500`-block) regional autumn woodland provinces in the cool-autumn latitude belt.
+- **Eliminated Green Donut Ring Around Snowy Volcano Bases:** Kept outer volcano flanks in their ambient planetary latitude climate so Arctic volcanoes rise seamlessly out of snowy taiga without a snowless green circle around their base.
+
+> **Кратко на русском (`1.1.0+26.4.1`):** внедрена полноценная **планетарная симуляция сферического климата** (экватор ↔ полюса по оси `Z` с плавными волнами Россби, океанический и континентальный климат, пассаты и западные ветры): спавн (`Z ≈ 0`) находится в умеренном поясе, на **север (`-Z`)** климат закономерно холодает через осенние леса и хвойную тайгу к **Арктике (`Z ≈ -5650`)**, а на **юг (`+Z`)** теплеет через саванны и тропический пояс пустынь/бедлендов к **влажным экваториальным джунглям (`Z ≈ +5350`)**; полностью устранены зелёные бесснежные «дыры» внутри зимних лесов (`T0+H4`), убраны мелкие одиночные пятна пёстрого осеннего леса (`dappled_forest`) посреди полей и убрано зелёное кольцо у подножия снежных вулканов.
+
+---
+
 ## [1.0.5+26.4.1] - 2026-12-23
 
 ### Fixed
@@ -62,6 +81,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - Initial clean-room tectonic Overworld generator for **Minecraft `26.4.1`** (Fabric, data pack format `129`).
 
+[1.1.0+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.5...v1.1.0
 [1.0.5+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.4...v1.0.5
 [1.0.4+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.3...v1.0.4
 [1.0.3+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.2...v1.0.3

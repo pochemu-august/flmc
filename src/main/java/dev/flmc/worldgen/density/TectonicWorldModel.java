@@ -163,8 +163,8 @@ public final class TectonicWorldModel {
 		this.temperatureRegionalNoise = createNoise(ctx, "temperature_regional", -10, 1.0, 0.30);
 		this.humiditySynopticNoise = createNoise(ctx, "humidity_synoptic", -12, 1.40, 0.50);
 		this.humidityRegionalNoise = createNoise(ctx, "humidity_regional", -10, 1.0, 0.45);
-		// Landscape-scale (~350-700 block) open plains / meadow clearings / forest groves mosaic so dark forests never span continents
-		this.forestMosaicNoise = createNoise(ctx, "forest_mosaic", -8, 1.15, 0.55, 0.25);
+		// Broad landscape-scale (~800-1,400 block) open plains / forest groves mosaic (zero tiny 25-block biome dots!)
+		this.forestMosaicNoise = createNoise(ctx, "forest_mosaic", -9, 1.20, 0.45);
 		this.biomeEdgeDitherNoise = createNoise(ctx, "biome_edge_dither", -5, 1.0, 0.45);
 
 		this.karstProvinceNoise = createNoise(ctx, "karst_province", -10, 1.2, 0.65);
@@ -390,12 +390,35 @@ public final class TectonicWorldModel {
 
 		float elevWithMountains = GeoMath.softMin(baseElev + mountainAdd, cfg.maxMountainElevation, 12.0f);
 
-		// 3. Orographic Rain Shadow
+		// 3 & 4. Spherical Planetary Latitude, Oceanity, Prevailing Coriolis Winds & Atmospheric Hadley/Ferrel Cells!
+		//   - Spawn (Z = 0) sits at Mid-Latitude ~46 deg N (Mild Temperate Plains, Meadows & Oak/Birch Forests).
+		//   - North (-Z) cools progressively: Autumn Woods -> Boreal Pine/Spruce Taiga -> Snowy Taiga -> Arctic Polar Winter.
+		//   - South (+Z) warms progressively: Warm Subtropics -> Horse-Latitude Deserts & Badlands -> Equatorial ITCZ Jungles.
+		//   - Beyond Pole / Equator, spherical cosine wraps seamlessly across hemispheres up to +-30,000,000 blocks.
+		double poleToEq = Math.max(4000.0, (double) cfg.planetPoleToEquatorBlocks * (double) cfg.climateScale);
+		double rossbyShift = this.temperatureSynopticNoise.get(x * 0.28, z * 0.28) * (0.072 * poleToEq)
+			+ this.temperatureRegionalNoise.get(x * 0.32, z * 0.32) * (0.018 * poleToEq);
+		double fullMeridianCycle = (z + rossbyShift) / (2.0 * poleToEq);
+		fullMeridianCycle -= Math.floor(fullMeridianCycle);
+		double theta = 0.515 * Math.PI + 2.0 * Math.PI * fullMeridianCycle;
+		// s = -cos(theta) in [-1, +1]: -1.0 at North/South Poles, 0.0 at 45 deg Mid-Latitude (Z ~ 0), +1.0 at Equator!
+		float latS = (float) (-Math.cos(theta));
+		// Normalized colatitude u in [0, 1]: 0.0 at Equator, 0.25 at Horse Latitudes (30 deg), 0.50 at Temperate, 1.0 at Poles
+		float latU = 0.5f * (1.0f - latS);
+
+		// Oceanity: 1.0 over oceans & shorelines (mild maritime climate + ocean moisture), 0.0 deep inside continents
+		float oceanity = 1.0f - GeoMath.smootherstep(-0.08f, 0.50f, cont);
+
+		// Orographic Rain Shadow driven by prevailing planetary Coriolis winds (Westerlies +X in mid-latitudes,
+		// Trade Winds -X in tropics) modulated gently by synoptic eddies
 		float rainShadow = 0.0f;
 		if (cfg.enableRainShadow && cont > -0.15f) {
-			float windAngle = this.windAngleNoise.get(x * 0.40, z * 0.40) * (float) Math.PI;
-			double ux = Math.cos(windAngle);
-			double uz = Math.sin(windAngle);
+			float tradeToWesterly = GeoMath.smootherstep(0.28f, 0.44f, latU);
+			float baseWindAngle = cfg.enablePlanetaryLatitude
+				? GeoMath.lerp((float) Math.PI, 0.0f, tradeToWesterly) + this.windAngleNoise.get(x * 0.32, z * 0.32) * 0.55f
+				: this.windAngleNoise.get(x * 0.40, z * 0.40) * (float) Math.PI;
+			double ux = Math.cos(baseWindAngle);
+			double uz = Math.sin(baseWindAngle);
 
 			float assumedInland = Math.max(cont, 0.20f);
 			float b1 = sampleMountainBarrier(x - ux * 180.0, z - uz * 180.0, assumedInland);
@@ -411,24 +434,52 @@ public final class TectonicWorldModel {
 			rainShadow = GeoMath.clampFinite((windwardWet - leewardDry) * cfg.rainShadowStrength, -0.48f, 0.34f, 0.0f);
 		}
 
-		// 4. Vast Earth-Scale Synoptic Macro Climate Belts (~12,000-16,000 blocks from Arctic Ice to Hot Desert!)
+		// Atmospheric Hadley/Ferrel/Polar moisture belts + Maritime evaporation + Broad (~900-1,400 block) Plains/Woods mosaic
 		double cwx = (x + this.warpXNoise.get(x * 0.35, z * 0.35) * 110.0) * invClimScale;
 		double cwz = (z + this.warpZNoise.get(x * 0.35, z * 0.35) * 110.0) * invClimScale;
+		double fwx = x + this.warpXNoise.get(x * 0.50, z * 0.50) * 70.0;
+		double fwz = z + this.warpZNoise.get(x * 0.50, z * 0.50) * 70.0;
 
-		float dither = this.biomeEdgeDitherNoise.get(x * 0.65, z * 0.65) * 0.008f;
-		float synopticTemp = this.temperatureSynopticNoise.get(cwx * 0.36, cwz * 0.36) * 0.90f
-			+ this.temperatureRegionalNoise.get(cwx * 0.40, cwz * 0.40) * 0.14f;
-		float baseClimateTemp = calibrateRealWorldTemperature(synopticTemp) + dither;
+		float zonalMoisture = 0.0f;
+		if (cfg.enablePlanetaryLatitude) {
+			float equatorialITCZ = (1.0f - GeoMath.smootherstep(0.02f, 0.17f, latU)) * 0.42f;
+			float horseLatitudeDry = GeoMath.smootherstep(0.09f, 0.20f, latU)
+				* (1.0f - GeoMath.smootherstep(0.28f, 0.42f, latU)) * (-0.36f);
+			float borealStormWet = GeoMath.smootherstep(0.58f, 0.72f, latU)
+				* (1.0f - GeoMath.smootherstep(0.88f, 0.97f, latU)) * 0.22f;
+			zonalMoisture = equatorialITCZ + horseLatitudeDry + borealStormWet;
+		}
+		float maritimeMoisture = (oceanity - 0.44f) * 0.34f;
+		float broadLandscapeMosaic = this.humidityRegionalNoise.get(cwx * 0.40, cwz * 0.40) * 0.30f
+			+ this.forestMosaicNoise.get(fwx * 0.42, fwz * 0.42) * 0.38f;
+		float rawHumidity = zonalMoisture + maritimeMoisture + broadLandscapeMosaic + rainShadow * 0.58f - 0.05f;
+		float synopticVeg = calibrateRealWorldHumidity(rawHumidity);
 
-		// Natural Landscape Forest / Grassland Mosaic (~45% open Plains/Meadows, ~46% mixed Forests, ~9% rare Dark Forests!)
-		double fwx = x + this.warpXNoise.get(x * 0.60, z * 0.60) * 65.0;
-		double fwz = z + this.warpZNoise.get(x * 0.60, z * 0.60) * 65.0;
-		float rawHumidity = this.humiditySynopticNoise.get(cwx * 0.38, cwz * 0.38) * 0.38f
-			+ this.humidityRegionalNoise.get(cwx * 0.48, cwz * 0.48) * 0.34f
-			+ this.forestMosaicNoise.get(fwx * 0.54, fwz * 0.54) * 0.48f
-			+ rainShadow * 0.55f
-			- 0.06f;
-		float synopticVeg = calibrateRealWorldHumidity(rawHumidity) + dither;
+		// Planetary Solar Temperature + Ocean Thermal Moderation + Dry-Sky Subtropical Desert Heating (ZERO high-freq dither!)
+		float baseClimateTemp;
+		if (cfg.enablePlanetaryLatitude) {
+			float polarToSubarctic = GeoMath.smootherstep(-1.00f, -0.86f, latS) * 0.42f;
+			float subarcticToBoreal = GeoMath.smootherstep(-0.88f, -0.32f, latS) * 0.29f;
+			float temperateBelt = GeoMath.smootherstep(-0.38f, 0.82f, latS) * 0.32f;
+			float tropicalBelt = GeoMath.smootherstep(0.76f, 1.00f, latS) * 0.30f;
+			float solarTemp = -0.84f + polarToSubarctic + subarcticToBoreal + temperateBelt + tropicalBelt;
+
+			// Maritime thermal inertia moderates mid-latitude & subtropical coasts while leaving polar seas frozen (< -0.48)
+			float maritimeThermalGate = 1.0f - GeoMath.smootherstep(-0.36f, -0.54f, solarTemp);
+			float maritimeTempMod = oceanity * maritimeThermalGate * (-solarTemp * 0.09f);
+
+			// Clear-sky radiative heating in dry Subtropics/Horse-Latitudes heats arid interiors into T4 Desert & Badlands (>= +0.56),
+			// while cloudy wet Equatorial ITCZ stays in T3 (+0.38..+0.50) for lush Rainforest Jungles & Mangrove Swamps!
+			float tropicalSunGate = GeoMath.smootherstep(0.72f, 0.92f, latS);
+			float clearDrySky = 1.0f - GeoMath.smootherstep(-0.12f, 0.22f, synopticVeg);
+			float aridSolarHeat = tropicalSunGate * clearDrySky * 0.42f;
+
+			baseClimateTemp = GeoMath.clampFinite(solarTemp + maritimeTempMod + aridSolarHeat, -1.0f, 1.0f, 0.0f);
+		} else {
+			float synopticTemp = this.temperatureSynopticNoise.get(cwx * 0.36, cwz * 0.36) * 0.90f
+				+ this.temperatureRegionalNoise.get(cwx * 0.40, cwz * 0.40) * 0.14f;
+			baseClimateTemp = calibrateRealWorldTemperature(synopticTemp);
+		}
 
 		// 5. Stratovolcanoes
 		float volcanoProx = 0.0f;
@@ -601,23 +652,48 @@ public final class TectonicWorldModel {
 
 		float finalSurfaceY = GeoMath.clampFinite(postHydroElev, MIN_WORLD_SURFACE_Y, MAX_WORLD_SURFACE_Y, SEA_LEVEL);
 
-		// 10. Real-World 7-Zone Latitude Biome System for Minecraft 26.4.1:
-		//   - ZERO elevation snow-cooling in unfrozen climates! White snow ONLY spawns in true Polar Winter (temp < -0.45),
-		//     where plains, forests, beaches, oceans, AND rivers (frozen_river) are ALL winter together.
-		//   - Active volcanic cones have geothermal warmth so lava-crater volcanoes stay unfrozen dark basalt/rock (>= -0.34).
-		float volcanicGeothermalFloor = GeoMath.softMax(baseClimateTemp, -0.34f, 0.04f);
-		float volcanoWarmGate = GeoMath.smootherstep(0.18f, 0.50f, volcanoProx);
-		float tempRouter = GeoMath.clampFinite(GeoMath.lerp(baseClimateTemp, volcanicGeothermalFloor, volcanoWarmGate), -1.0f, 1.0f, 0.0f);
+		// 10. Real-World Planetary Biome Router (zero winter holes, zero green volcano base rings, zero isolated autumn dots!):
+		//   - Keep outer volcano flanks in the true ambient latitude climate so snowy volcanoes rise seamlessly out of snowy taiga!
+		float tempRouter = baseClimateTemp;
 
-		// Open grassy river floodplains + Conifer Taiga Snowline Buffer + Polar Slope Ice-Spikes Guard:
-		float rawVeg = synopticVeg - volcanoProx * 0.22f - valleyInfluence * 0.16f;
+		// Moisture & Vegetation Coherence Rules:
+		//   1. Open grassy river floodplains in temperate/warm valleys.
+		//   2. Conifer Taiga Snowline Buffer (temp in [-0.55 .. -0.24]): holds moisture in H3 ([+0.14 .. +0.25]) so
+		//      Snowy Plains -> Snowy Taiga -> Spruce/Pine Taiga transitions cleanly with zero broadleaf/savanna collisions.
+		//   3. CRITICAL T0 Winter Hole Fix (temp < -0.40): caps moisture <= +0.25 (strictly below H4 = +0.30!) because vanilla
+		//      OverworldBiomeBuilder puts UNFROZEN green Biomes.TAIGA at (T0, H4), which punched green holes inside snowy_taiga!
+		//   4. Polar Hill Ice-Spikes Guard (temp < -0.40 and Y > 73): keeps moisture >= -0.26 (above H0 = -0.35) so ICE_SPIKES
+		//      stays on flat polar plains and never climbs mountains.
+		//   5. Boreal/Autumn Field Guard (temp in [-0.45 .. -0.14]): keeps open fields in H1 (>= -0.29, pure PLAINS) so small
+		//      orange DAPPLED_FOREST (T1+H0 < -0.35) blobs NEVER pop up in the middle of green fields; instead, DAPPLED_FOREST
+		//      forms ONLY as large, cohesive regional autumn woodlands (-10 province noise) in the cool-autumn belt [-0.28 .. -0.15]!
+		float veg = synopticVeg - volcanoProx * 0.16f - valleyInfluence * 0.15f;
+
+		// Rule 5: Cohesive Regional Autumn Woodlands vs Clean Open Plains in T1
+		float t1ZoneMask = GeoMath.smootherstep(-0.45f, -0.37f, tempRouter)
+			* (1.0f - GeoMath.smootherstep(-0.19f, -0.13f, tempRouter));
+		float cleanT1PlainsVeg = GeoMath.softMax(veg, -0.28f, 0.03f);
+		float autumnLatitudeBelt = GeoMath.smootherstep(-0.29f, -0.24f, tempRouter)
+			* (1.0f - GeoMath.smootherstep(-0.18f, -0.14f, tempRouter));
+		float regionalAutumnWoodland = GeoMath.smootherstep(0.22f, 0.50f, this.uplandProvinceNoise.get(x * 0.34 + 420.0, z * 0.34 - 310.0));
+		float t1CohesiveVeg = GeoMath.lerp(cleanT1PlainsVeg, -0.54f, regionalAutumnWoodland * autumnLatitudeBelt);
+		veg = GeoMath.lerp(veg, t1CohesiveVeg, t1ZoneMask);
+
+		// Rule 2: Conifer Taiga Snowline Buffer
 		float borealBufferBelt = GeoMath.smootherstep(-0.56f, -0.47f, tempRouter)
-			* (1.0f - GeoMath.smootherstep(-0.30f, -0.22f, tempRouter));
-		float coniferBufferedVeg = GeoMath.lerp(rawVeg, GeoMath.softMax(rawVeg, 0.20f, 0.05f), borealBufferBelt);
+			* (1.0f - GeoMath.smootherstep(-0.30f, -0.23f, tempRouter));
+		veg = GeoMath.lerp(veg, GeoMath.softMax(veg, 0.18f, 0.04f), borealBufferBelt);
+
+		// Rule 3: Cap T0 Arctic Winter moisture strictly <= +0.245 (< +0.30 H4!) -> ZERO green snowless taiga holes in winter!
+		float arcticWinterCapGate = 1.0f - GeoMath.smootherstep(-0.49f, -0.39f, tempRouter);
+		veg = GeoMath.lerp(veg, GeoMath.softMin(veg, 0.24f, 0.025f), arcticWinterCapGate);
+
+		// Rule 4: Polar Slope Ice-Spikes Guard
 		float polarHillGate = (1.0f - GeoMath.smootherstep(-0.50f, -0.40f, tempRouter))
 			* GeoMath.smootherstep(72.0f, 82.0f, finalSurfaceY);
-		float polarSafeVeg = GeoMath.lerp(coniferBufferedVeg, GeoMath.softMax(coniferBufferedVeg, -0.26f, 0.04f), polarHillGate);
-		float vegRouter = GeoMath.clampFinite(polarSafeVeg, -1.0f, 1.0f, 0.0f);
+		veg = GeoMath.lerp(veg, GeoMath.softMax(veg, -0.26f, 0.03f), polarHillGate);
+
+		float vegRouter = GeoMath.clampFinite(veg, -1.0f, 1.0f, 0.0f);
 
 		// Guaranteed Real Sandy Beaches (ocean coasts, emerging islands, lake beaches, and meandering river sandbars)
 		// Synchronized 1:1 with the terrestrial biome tree-line at wavyBeachEdge (~15-22 blocks from the surf) so golden
@@ -691,9 +767,9 @@ public final class TectonicWorldModel {
 
 		float structuredErosion = GeoMath.lerp(baseLandErosion, targetUplandErosion, uplandTransition);
 		structuredErosion = GeoMath.lerp(structuredErosion, targetPeakErosion, alpinePeakTransition);
-		// Active rocky volcanic cones above Y = 120 use rocky windswept/stony erosion (+0.50 in temperate/boreal, -0.76 in warm)
+		// Active rocky volcanic cones above Y = 120 use rocky windswept erosion (+0.50) in temperate/boreal, and -0.76 in polar/warm
 		float volcanoRockGate = GeoMath.smootherstep(0.35f, 0.68f, volcanoProx) * GeoMath.smootherstep(118.0f, 146.0f, finalSurfaceY);
-		structuredErosion = GeoMath.lerp(structuredErosion, GeoMath.lerp(0.50f, -0.76f, warmZoneWeight), volcanoRockGate);
+		structuredErosion = GeoMath.lerp(structuredErosion, GeoMath.lerp(0.50f, -0.76f, Math.max(polarZoneWeight, warmZoneWeight)), volcanoRockGate);
 		// Rocky coastal cliffs use E2 (-0.30) right along the coast for stony_shore
 		float coastBandOnly = 1.0f - GeoMath.smootherstep(68.0f, 76.0f, finalSurfaceY);
 		structuredErosion = GeoMath.lerp(structuredErosion, -0.30f, GeoMath.smootherstep(0.35f, 0.68f, coastalCliffMask) * coastBandOnly);

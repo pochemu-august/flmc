@@ -11,7 +11,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.4.1-2ea44f?logo=minecraft&logoColor=white)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric_Loader-0.20.1%2B-dbd0b4?logo=fabric&logoColor=black)](https://fabricmc.net/)
 [![Java](https://img.shields.io/badge/Java-25%2B-ed8b00?logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Version](https://img.shields.io/badge/Version-1.0.5%2B26.4.1-4b8bbe)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.1.0%2B26.4.1-4b8bbe)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
@@ -42,7 +42,7 @@
 
 ### Installation
 1. Download **`flmc-1.0.3+26.4.1.jar`** from the [Releases](https://github.com/pochemu-august/flmc/releases) page (do not install the `-sources.jar` developer archive).
-2. Place `flmc-1.0.3+26.4.1.jar` and `fabric-api` into your `.minecraft/mods` directory.
+2. Place `flmc-1.1.0+26.4.1.jar` and `fabric-api` into your `.minecraft/mods` directory.
 3. Launch Minecraft `26.4.1` (Fabric) and **create a new world** (*Default* world preset) — tectonic Overworld generation activates automatically.
 
 ## Configuration (`config/flmc.json`)
@@ -52,7 +52,9 @@ On first launch, FLMC generates `config/flmc.json` with sanitized bounds:
 | Option | Default | Range | Description |
 | :--- | :---: | :---: | :--- |
 | `continentScale` | `1.0` | `0.4 – 4.0` | Horizontal scale multiplier for continents and ocean basins |
-| `climateScale` | `1.0` | `0.4 – 4.0` | Horizontal scale multiplier for temperature and humidity zones |
+| `climateScale` | `1.0` | `0.4 – 4.0` | Horizontal scale multiplier for planetary meridian and moisture zones |
+| `enablePlanetaryLatitude` | `true` | `true / false` | Simulates spherical North-South solar latitude, Hadley cells, and Coriolis winds |
+| `planetPoleToEquatorBlocks` | `11000.0` | `4000 – 40000` | Distance in blocks from Pole to Equator along the Z meridian (`Z=0` is Temperate) |
 | `mountainHeightScale` | `1.0` | `0.35 – 1.6` | Vertical relief multiplier for foothills and alpine ranges |
 | `maxMountainElevation` | `232.0` | `140.0 – 280.0` | Smooth asymptotic summit elevation ceiling (in block Y) |
 | `enableVolcanoes` | `true` | `true / false` | Enables stratovolcanoes, calderas, and sub-volcanic sulfur caves |

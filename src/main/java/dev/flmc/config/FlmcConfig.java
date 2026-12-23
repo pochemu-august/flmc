@@ -23,6 +23,8 @@ public final class FlmcConfig {
 
 	public float continentScale = 1.0f;
 	public float climateScale = 1.0f;
+	public boolean enablePlanetaryLatitude = true;
+	public float planetPoleToEquatorBlocks = 11000.0f;
 	public float mountainHeightScale = 1.0f;
 	public float maxMountainElevation = 232.0f;
 
@@ -95,6 +97,7 @@ public final class FlmcConfig {
 	public void sanitize() {
 		this.continentScale = clampFinite(this.continentScale, 1.0f, 0.4f, 4.0f);
 		this.climateScale = clampFinite(this.climateScale, 1.0f, 0.4f, 4.0f);
+		this.planetPoleToEquatorBlocks = clampFinite(this.planetPoleToEquatorBlocks, 11000.0f, 4000.0f, 40000.0f);
 		this.mountainHeightScale = clampFinite(this.mountainHeightScale, 1.0f, 0.35f, 1.6f);
 		this.maxMountainElevation = clampFinite(this.maxMountainElevation, 232.0f, 140.0f, 280.0f);
 		this.volcanoFrequency = clampFinite(this.volcanoFrequency, 1.0f, 0.1f, 2.5f);

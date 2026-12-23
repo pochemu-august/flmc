@@ -11,7 +11,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.4.1-2ea44f?logo=minecraft&logoColor=white)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric_Loader-0.20.1%2B-dbd0b4?logo=fabric&logoColor=black)](https://fabricmc.net/)
 [![Java](https://img.shields.io/badge/Java-25%2B-ed8b00?logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Version](https://img.shields.io/badge/Version-1.0.5%2B26.4.1-4b8bbe)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.1.0%2B26.4.1-4b8bbe)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
@@ -42,7 +42,7 @@
 
 ### Установка
 1. Скачайте файл **`flmc-1.0.3+26.4.1.jar`** из раздела [Releases](https://github.com/pochemu-august/flmc/releases) *(архив `-sources.jar` устанавливать не нужно)*.
-2. Поместите `flmc-1.0.3+26.4.1.jar` и `fabric-api` в папку `.minecraft/mods`.
+2. Поместите `flmc-1.1.0+26.4.1.jar` и `fabric-api` в папку `.minecraft/mods`.
 3. Запустите Minecraft `26.4.1` (Fabric) и **создайте новый мир** (тип мира *По умолчанию / Default*) — тектоническая генерация включится автоматически.
 
 ## Конфигурация (`config/flmc.json`)
@@ -52,7 +52,9 @@
 | Параметр | По умолчанию | Диапазон | Описание |
 | :--- | :---: | :---: | :--- |
 | `continentScale` | `1.0` | `0.4 – 4.0` | Горизонтальный масштаб континентов и океанов |
-| `climateScale` | `1.0` | `0.4 – 4.0` | Горизонтальный масштаб температурных и влажностных зон |
+| `climateScale` | `1.0` | `0.4 – 4.0` | Горизонтальный масштаб планетарных широт и зон влажности |
+| `enablePlanetaryLatitude` | `true` | `true / false` | Включает сферическую симуляцию планеты (Север ↔ Юг, пассаты, ячейки Хэдли) |
+| `planetPoleToEquatorBlocks` | `11000.0` | `4000 – 40000` | Расстояние в блоках от Полюса до Экватора по оси Z (`Z=0` — умеренный пояс) |
 | `mountainHeightScale` | `1.0` | `0.35 – 1.6` | Множитель высоты предгорий и горных хребтов |
 | `maxMountainElevation` | `232.0` | `140.0 – 280.0` | Мягкий верхний предел высоты горных пиков (координата Y) |
 | `enableVolcanoes` | `true` | `true / false` | Включает стратовулканы, кальдеры и серные пещеры под ними |
