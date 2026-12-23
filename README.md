@@ -11,7 +11,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.4.1-2ea44f?logo=minecraft&logoColor=white)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric_Loader-0.20.1%2B-dbd0b4?logo=fabric&logoColor=black)](https://fabricmc.net/)
 [![Java](https://img.shields.io/badge/Java-25%2B-ed8b00?logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Version](https://img.shields.io/badge/Version-1.0.2%2B26.4.1-4b8bbe)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.0.3%2B26.4.1-4b8bbe)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
@@ -41,8 +41,8 @@
 - **Fabric API:** `0.170.1+26.4.1` (or newer for `26.4.x`)
 
 ### Installation
-1. Download **`flmc-1.0.2+26.4.1.jar`** from the [Releases](https://github.com/pochemu-august/flmc/releases) page (do not install the `-sources.jar` developer archive).
-2. Place `flmc-1.0.2+26.4.1.jar` and `fabric-api` into your `.minecraft/mods` directory.
+1. Download **`flmc-1.0.3+26.4.1.jar`** from the [Releases](https://github.com/pochemu-august/flmc/releases) page (do not install the `-sources.jar` developer archive).
+2. Place `flmc-1.0.3+26.4.1.jar` and `fabric-api` into your `.minecraft/mods` directory.
 3. Launch Minecraft `26.4.1` (Fabric) and **create a new world** (*Default* world preset) — tectonic Overworld generation activates automatically.
 
 ## Configuration (`config/flmc.json`)
@@ -86,12 +86,12 @@ On first launch, FLMC generates `config/flmc.json` with sanitized bounds:
 ./gradlew clean build
 ```
 
-- Output mod JAR: `build/libs/flmc-1.0.2+26.4.1.jar`
+- Output mod JAR: `build/libs/flmc-1.0.3+26.4.1.jar`
 - The JUnit 5 integration suite (`FlmcWorldgenTest`) boots Minecraft `26.4.1`'s `RegistryDataLoader`, validates every format `129` JSON schema, verifies mountain elevation bounds, checks `140,000+` ocean probes for absence of vertical pillars, tests extreme coordinates up to `±29,999,984`, and verifies 8-thread deterministic concurrency.
 
 ## Changelog
 
-See **[CHANGELOG.md](CHANGELOG.md)** for full release history (`1.0.2+26.4.1`, `1.0.1+26.4.1`, and `1.0.0+26.4.1`).
+See **[CHANGELOG.md](CHANGELOG.md)** for full release history (`1.0.3+26.4.1`, `1.0.2+26.4.1`, `1.0.1+26.4.1`, and `1.0.0+26.4.1`).
 
 ## Clean-Room Disclaimer
 

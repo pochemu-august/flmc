@@ -8,20 +8,8 @@
     },
     "exclusion": {
       "type": "minecraft:min",
-      "left": {
-        "type": "minecraft:sub",
-        "left": -0.225,
-        "right": "flmc:erosion"
-      },
-      "right": {
-        "type": "minecraft:max",
-        "left": {
-          "type": "minecraft:sub",
-          "left": "flmc:depth",
-          "right": 0.9
-        },
-        "right": 0.0
-      }
+      "left": -1.0,
+      "right": 0.0
     },
     "fluid_level_floodedness": {
       "type": "minecraft:noise",
@@ -41,7 +29,7 @@
       "xz_scale": 1.0,
       "y_scale": 1.0
     },
-    "surface_level": "flmc:preliminary_surface_level"
+    "surface_level": "flmc:aquifer_surface_level"
   },
   "debug_functions": [
     {
@@ -103,46 +91,46 @@
   "spawn_target": [
     {
       "flmc:continents": [
-        -0.08,
+        0.04,
         0.85
       ],
       "flmc:erosion": [
-        -0.45,
-        0.65
+        -0.35,
+        0.45
       ],
       "flmc:ridges": [
         -0.85,
-        -0.12
+        -0.15
       ],
       "flmc:temperature": [
-        -0.65,
-        0.75
+        -0.42,
+        0.55
       ],
       "flmc:vegetation": [
-        -0.65,
-        0.85
+        -0.45,
+        0.75
       ]
     },
     {
       "flmc:continents": [
-        -0.08,
+        0.04,
         0.85
       ],
       "flmc:erosion": [
-        -0.45,
-        0.65
+        -0.35,
+        0.45
       ],
       "flmc:ridges": [
-        0.12,
+        0.15,
         0.85
       ],
       "flmc:temperature": [
-        -0.65,
-        0.75
+        -0.42,
+        0.55
       ],
       "flmc:vegetation": [
-        -0.65,
-        0.85
+        -0.45,
+        0.75
       ]
     }
   ]

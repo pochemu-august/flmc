@@ -17,10 +17,6 @@ import java.util.WeakHashMap;
 
 /**
  * Custom Minecraft 26.4.1 {@link DensityFunction} exposing 2D and 3D fields from {@link TectonicWorldModel}.
- * <p>
- * Instances compiled under the same {@link CompileContext} share a single {@link TectonicWorldModel} via a
- * weak-keyed map so unloaded world contexts are automatically eligible for garbage collection without leaking
- * {@code ServerLevel} or {@code RandomState} instances.
  */
 public record TectonicFieldFunction(FieldType field) implements DensityFunction {
 	private static final int AXES_XZ = 1 | 4;
@@ -83,6 +79,7 @@ public record TectonicFieldFunction(FieldType field) implements DensityFunction 
 	public enum FieldType implements StringRepresentable {
 		SURFACE_ELEVATION("surface_elevation", false, Interval.of(-40.0f, 260.0f)),
 		PRELIMINARY_SURFACE("preliminary_surface", false, Interval.of(-60.0f, 256.0f)),
+		AQUIFER_SURFACE("aquifer_surface", false, Interval.of(-64.0f, 250.0f)),
 		CONTINENTS_ROUTER("continents_router", false, Interval.of(-1.2f, 1.0f)),
 		TEMPERATURE_ROUTER("temperature_router", false, Interval.of(-1.0f, 1.0f)),
 		VEGETATION_ROUTER("vegetation_router", false, Interval.of(-1.0f, 1.0f)),
@@ -100,7 +97,7 @@ public record TectonicFieldFunction(FieldType field) implements DensityFunction 
 		RIDGES_ROUTER_3D("ridges_router_3d", true, Interval.of(-1.05f, 1.05f)),
 		DEPTH_ROUTER_3D("depth_router_3d", true, Interval.of(-1.5f, 1.5f)),
 		TERRAIN_3D_DENSITY("terrain_3d_density", true, Interval.of(-4.0f, 4.0f)),
-		CAVE_ROOF_SEAL_3D("cave_roof_seal_3d", true, Interval.of(0.0f, 1.0f));
+		CAVE_ROOF_SEAL_3D("cave_roof_seal_3d", true, Interval.of(0.0f, 2.0f));
 
 		public static final StringRepresentable.EnumCodec<FieldType> CODEC = StringRepresentable.fromEnum(FieldType::values);
 
@@ -131,6 +128,7 @@ public record TectonicFieldFunction(FieldType field) implements DensityFunction 
 			return switch (this) {
 				case SURFACE_ELEVATION -> col.surfaceElevation;
 				case PRELIMINARY_SURFACE -> col.preliminarySurface;
+				case AQUIFER_SURFACE -> col.aquiferSurface;
 				case CONTINENTS_ROUTER -> col.continentsRouter;
 				case TEMPERATURE_ROUTER -> col.temperatureRouter;
 				case VEGETATION_ROUTER -> col.vegetationRouter;

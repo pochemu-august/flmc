@@ -6,30 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.0.3+26.4.1] - 2026-12-23
+
+### Fixed
+- **Eliminated Rectangular Shoreline Sand Walls & Dry Water Pits (`NoiseBasedAquifer` Fix):** Separated `flmc:aquifer_surface_level` (`surface - 18`, pinned `<= 51` near `Y <= 72`) from `preliminary_surface_level` so Minecraft 26.4.1's `NoiseBasedAquifer.adjustSurfaceLevel` (`surf + 8 < 63`) always uses global sea-level water (`Y = 63`) across beaches, coasts, rivers, lakes, and swamps instead of generating rectangular sand barrier dams and dry air pockets below sea level.
+- **Strict Shoreline Land/Water Threshold & Coastal Dune Relief:** Anchored continental dry land strictly at `Y >= 64.6` (`cont > 0`) and open water basins strictly below `Y = 62` (`cont < 0`), while enabling positive-biased coastal dune/hillock undulation right down to the upper beach (`Y >= 64.6`) to eliminate parallel 1-block contour staircases along desert and plains coastlines.
+- **Real-World Macro Climate Belts & Structured Biome Transitions:** Expanded synoptic temperature and humidity wavelengths to `~6,000–8,000` blocks with balanced geographic proportions (`~35%` Temperate heartland, `~20%` Warm, `~18%` Boreal, `~14%` Hot, `~13%` Polar), prevented warm/temperate hills below `Y = 166` from turning into white snow next to savannas, and ensured rivers inside winter zones remain `frozen_river` without warm green forest strips.
+- **Reduced Underground Tunnel Clutter (~75% Fewer Random Tunnels):** Disabled legacy worm/ravine carvers (`cave`, `cave_extra_underground`, `canyon` -> `probability: 0.0`), removed `noodle` and `spaghetti_2d` tunnel mazes from `final_density.json`, and tightened `cave_cheese` / `entrances` thresholds so underground stone remains ~93% solid rock punctuated by rare, meaningful deep cavern systems.
+
+> **Кратко на русском (`1.0.3+26.4.1`):** полностью убраны квадратные песчаные дамбы и сухие ямы ниже уровня моря у берегов и рек (исправлен `aquifer_surface_level` для `NoiseBasedAquifer`); введён жёсткий порог уровня суши (`Y >= 64.6`) и воды (`Y < 62`) с естественными прибрежными дюнами без параллельных 1-блочных ступенек; переработана климатическая система в крупные реалистичные пояса (`~6000–8000` блоков) с правильными пропорциями биомов (без снега рядом с саванной и без зелёных полос вдоль рек посреди зимы); количество подземных тоннелей уменьшено примерно на 75%.
+
+---
+
 ## [1.0.2+26.4.1] - 2026-12-23
 
 ### Fixed
-- **Eliminated Mid-Slope Vertical Cuts & Underground Density Shelves:** Replaced all piecewise `if (cont < ...)` branches in `TectonicWorldModel` (which caused coastal headlands to drop abruptly at `cont = 0.08`) with a single unified `C2`-continuous elevation curve, removed discontinuous `range_choice` step cuts in `final_density.json`, and coupled `ridges` watershed sign smoothly to `riverNetworkNoise` (`GeoMath.smoothSign`) so biome routers never jump across dry hillsides.
-- **Restored Natural Scale & Multi-Octave Erosion Detail (No "Saucers" or Contour Steps):** Removed the global `0.25` quart over-stretching and added multi-octave rolling hills, mesoscale erosion gullies, micro-surface relief, and rocky craggy mountain ridgelines (`GeoMath.craggyRidge`, peaks `Y ≈ 160–220`, capped below `Y = 232`) while keeping oceanic submarine island pedestals wide and smooth.
-- **Eliminated Trenches Under Villages & Thin Badlands Horizon Pillars:** Restricted legacy `minecraft:canyon` and `minecraft:cave` carvers to deep underground (`Y <= 28..34`), completely sealed top-34-block noise caves underneath low-relief plains (`reliefFactor < 0.26`), upgraded `StructureTerrainGuardMixin` to a dense `9×9` (7-block step) grid checking adjacent local slope steps, and added `SurfaceExtensionsMixin` (`disableVanillaBadlandsPillars = true`) to suppress vanilla's thin 2–4 block `eroded_badlands` terracotta needle pillars.
-- **Biome & Topography Phase Alignment:** Synchronized all climate routers (`temperature`, `vegetation`, `continents`, `erosion`, `ridges`) to the exact same block-coordinate tectonic warp field, coupling elevation lapse rate, river-valley moisture, and plateau dryness.
-
-> **Кратко на русском (`1.0.2+26.4.1`):** полностью убраны вертикальные обрывы/разрезы посреди склонов и подземные ступеньки плотности; возвращён живой естественный масштаб с многооктавной эрозией, осыпями и скалистыми горными гребнями (`Y ≈ 160–220`) без эффекта гигантских «блюдец» и контурных лесенок; закрыты поверхностные овраги/пещеры под деревнями (плотная сетка `9×9` с шагом `7` блоков + ограничение карверов `canyon`/`cave` глубиной `Y <= 28..34`); отключены тонкие ванильные столбы `eroded_badlands` на горизонте и синхронизированы границы биомов с рельефом.
+- Eliminated mid-slope vertical discontinuities, restored multi-octave mountain/inland erosion detail, upgraded `StructureTerrainGuardMixin` to a dense `9×9` grid, and suppressed thin vanilla `eroded_badlands` needle pillars.
 
 ---
 
 ## [1.0.1+26.4.1] - 2026-12-23
 
 ### Fixed
-- Added wide submarine pedestals for oceanic islands/volcanoes, capped excessive `Y = 292` peaks, added initial `StructureTerrainGuardMixin`, hardened `FlmcConfig` thread safety, and published bilingual documentation (`EN` / `RU`).
+- Added wide submarine pedestals for oceanic islands/volcanoes, capped excessive `Y = 292` peaks, hardened thread safety, and added bilingual documentation (`EN` / `RU`).
 
 ---
 
 ## [1.0.0+26.4.1] - 2026-12-23
 
 ### Added
-- Initial clean-room tectonic Overworld generator for **Minecraft `26.4.1`** (Fabric, data pack format `129`) with stratovolcanoes, sub-volcanic `minecraft:sulfur_caves`, geothermal hot springs, rain shadow, karst, river valleys, and lakes.
+- Initial clean-room tectonic Overworld generator for **Minecraft `26.4.1`** (Fabric, data pack format `129`).
 
+[1.0.3+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.2...v1.0.3
 [1.0.2+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.1...v1.0.2
 [1.0.1+26.4.1]: https://github.com/pochemu-august/flmc/releases/tag/v1.0.1
 [1.0.0+26.4.1]: https://github.com/pochemu-august/flmc/releases/tag/v1.0.1

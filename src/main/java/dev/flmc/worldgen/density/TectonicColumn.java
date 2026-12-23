@@ -11,6 +11,7 @@ public final class TectonicColumn {
 
 	public float surfaceElevation;
 	public float preliminarySurface;
+	public float aquiferSurface;
 
 	public float continentsRouter;
 	public float surfaceErosion;

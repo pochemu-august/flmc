@@ -11,7 +11,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.4.1-2ea44f?logo=minecraft&logoColor=white)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric_Loader-0.20.1%2B-dbd0b4?logo=fabric&logoColor=black)](https://fabricmc.net/)
 [![Java](https://img.shields.io/badge/Java-25%2B-ed8b00?logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Version](https://img.shields.io/badge/Version-1.0.2%2B26.4.1-4b8bbe)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.0.3%2B26.4.1-4b8bbe)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
@@ -41,8 +41,8 @@
 - **Fabric API:** `0.170.1+26.4.1` (или новее для линейки `26.4.x`)
 
 ### Установка
-1. Скачайте файл **`flmc-1.0.2+26.4.1.jar`** из раздела [Releases](https://github.com/pochemu-august/flmc/releases) *(архив `-sources.jar` устанавливать не нужно)*.
-2. Поместите `flmc-1.0.2+26.4.1.jar` и `fabric-api` в папку `.minecraft/mods`.
+1. Скачайте файл **`flmc-1.0.3+26.4.1.jar`** из раздела [Releases](https://github.com/pochemu-august/flmc/releases) *(архив `-sources.jar` устанавливать не нужно)*.
+2. Поместите `flmc-1.0.3+26.4.1.jar` и `fabric-api` в папку `.minecraft/mods`.
 3. Запустите Minecraft `26.4.1` (Fabric) и **создайте новый мир** (тип мира *По умолчанию / Default*) — тектоническая генерация включится автоматически.
 
 ## Конфигурация (`config/flmc.json`)
@@ -86,7 +86,7 @@
 ./gradlew clean build
 ```
 
-- Собранный файл мода: `build/libs/flmc-1.0.2+26.4.1.jar`
+- Собранный файл мода: `build/libs/flmc-1.0.3+26.4.1.jar`
 - Интеграционный набор JUnit 5 (`FlmcWorldgenTest`) загружает реестры через реальный `RegistryDataLoader` Minecraft `26.4.1`, валидирует все JSON-схемы формата `129`, проверяет диапазон высот гор, сканирует более `140 000` океанических точек на отсутствие вертикальных столбов, проверяет координаты до `±29 999 984` и тестирует детерминированность в `8` параллельных потоках.
 
 ## История изменений
