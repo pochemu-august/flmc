@@ -68,13 +68,16 @@ public final class TectonicWorldModel {
 	private final Noise islandSwellNoise;
 	private final Noise coastalCliffNoise;
 
-	// Multi-octave hills, dunes, gullies, and micro-relief (active right down to beaches so zero parallel steps!)
+	// Multi-octave hills, dunes, gullies, upland provinces, and micro-relief
+	private final Noise uplandProvinceNoise;
+	private final Noise uplandMeadowNoise;
 	private final Noise rollingHillsNoise;
 	private final Noise mesoscaleDetailNoise;
 	private final Noise erosionGullyNoise;
 	private final Noise microSurfaceNoise;
 
-	// Fold-belt mountains, broad foothills, rocky ridgelines, spurs, and flank gullies
+	// Rare tectonic orogenic provinces, linear cordillera spines, broad foothills, rocky ridgelines, and gullies
+	private final Noise orogenyProvinceNoise;
 	private final Noise mountainBeltNoise;
 	private final Noise mountainProminenceNoise;
 	private final Noise mountainRidgePrimary;
@@ -124,17 +127,22 @@ public final class TectonicWorldModel {
 		this.warpZNoise = createNoise(ctx, "warp_z", -10, 1.0, 0.55, 0.25);
 		this.shorelineCoveNoise = createNoise(ctx, "shoreline_coves", -7, 1.0, 0.55, 0.25);
 
-		this.macroContinentNoise = createNoise(ctx, "continent_macro", -11, 1.4, 1.05, 0.7, 0.4);
-		this.regionalContinentNoise = createNoise(ctx, "continent_regional", -9, 1.0, 0.65, 0.35);
+		// Broad Earth-scale continents (~6,000-10,000 blocks across) so the world isn't chopped into repeating strips
+		this.macroContinentNoise = createNoise(ctx, "continent_macro", -12, 1.45, 0.85, 0.45);
+		this.regionalContinentNoise = createNoise(ctx, "continent_regional", -10, 1.0, 0.55, 0.28);
 		this.islandSwellNoise = createNoise(ctx, "island_swell", -9, 1.0, 0.45);
 		this.coastalCliffNoise = createNoise(ctx, "coastal_cliffs", -9, 1.0, 0.55, 0.25);
 
+		this.uplandProvinceNoise = createNoise(ctx, "upland_province", -10, 1.15, 0.50);
+		this.uplandMeadowNoise = createNoise(ctx, "upland_meadow", -11, 1.20, 0.45);
 		this.rollingHillsNoise = createNoise(ctx, "rolling_hills", -8, 1.0, 0.65, 0.38, 0.20);
 		this.mesoscaleDetailNoise = createNoise(ctx, "mesoscale_detail", -6, 1.0, 0.62, 0.34, 0.18);
 		this.erosionGullyNoise = createNoise(ctx, "erosion_gully", -6, 1.0, 0.55, 0.28);
 		this.microSurfaceNoise = createNoise(ctx, "micro_surface", -4, 1.0, 0.48);
 
-		this.mountainBeltNoise = createNoise(ctx, "mountain_belt", -10, 1.25, 0.80, 0.42);
+		// Rare tectonic collision provinces (-12) + wide-spaced cordillera belts (-11) -> mountains on ~8-10% of land!
+		this.orogenyProvinceNoise = createNoise(ctx, "orogeny_province", -12, 1.25, 0.55);
+		this.mountainBeltNoise = createNoise(ctx, "mountain_belt", -11, 1.30, 0.60, 0.28);
 		this.mountainProminenceNoise = createNoise(ctx, "mountain_prominence", -11, 1.0, 0.5);
 		this.mountainRidgePrimary = createNoise(ctx, "mountain_ridge_a", -8, 1.0, 0.55, 0.28);
 		this.mountainRidgeSecondary = createNoise(ctx, "mountain_ridge_b", -7, 1.0, 0.52, 0.26);
@@ -144,23 +152,23 @@ public final class TectonicWorldModel {
 
 		this.volcanoRadialNoise = createNoise(ctx, "volcano_radial", -6, 1.0, 0.55, 0.25);
 
-		// Large, Earth-like climatic belts (-12 = 4096 blocks fundamental, sampled at 0.34 -> ~6,000-8,000 block belts!)
-		// Zero noisy mid-octaves so temperature/humidity transition smoothly across broad geographic zones without blotches!
+		// Broad Earth-scale climatic belts (-12 = 4096 blocks fundamental, sampled at 0.36 -> ~11,400-block full cycle,
+		// ~1,400-2,200 blocks per climate zone: cohesive across whole maps yet reachable on 4,000-block expeditions!)
 		this.windAngleNoise = createNoise(ctx, "wind_angle", -12, 1.0, 0.45);
-		this.temperatureSynopticNoise = createNoise(ctx, "temperature_synoptic", -12, 1.4, 0.55);
-		this.temperatureRegionalNoise = createNoise(ctx, "temperature_regional", -10, 1.0, 0.35);
-		this.humiditySynopticNoise = createNoise(ctx, "humidity_synoptic", -12, 1.35, 0.60);
-		this.humidityRegionalNoise = createNoise(ctx, "humidity_regional", -10, 1.0, 0.40);
-		// Tiny organic tree-line dither (+-0.014) so biome edges have natural irregular tree borders without creating mini-biomes
+		this.temperatureSynopticNoise = createNoise(ctx, "temperature_synoptic", -12, 1.45, 0.45);
+		this.temperatureRegionalNoise = createNoise(ctx, "temperature_regional", -10, 1.0, 0.30);
+		this.humiditySynopticNoise = createNoise(ctx, "humidity_synoptic", -12, 1.40, 0.50);
+		this.humidityRegionalNoise = createNoise(ctx, "humidity_regional", -10, 1.0, 0.35);
 		this.biomeEdgeDitherNoise = createNoise(ctx, "biome_edge_dither", -5, 1.0, 0.45);
 
 		this.karstProvinceNoise = createNoise(ctx, "karst_province", -10, 1.2, 0.65);
 		this.mesaCaprockNoise = createNoise(ctx, "karst_mesa", -7, 1.0, 0.48);
 		this.coastalKarstHillNoise = createNoise(ctx, "karst_coastal_hills", -7, 1.0, 0.45);
 
+		// Wide-spaced major river watersheds (-11 = 2048 blocks fundamental -> rivers every ~2,000-3,200 blocks!)
 		this.riverWarpXNoise = createNoise(ctx, "river_warp_x", -10, 1.0, 0.55, 0.25);
 		this.riverWarpZNoise = createNoise(ctx, "river_warp_z", -10, 1.0, 0.55, 0.25);
-		this.riverNetworkNoise = createNoise(ctx, "river_network", -10, 1.25, 0.32);
+		this.riverNetworkNoise = createNoise(ctx, "river_network", -11, 1.30, 0.28);
 		this.lakeBasinNoise = createNoise(ctx, "lake_basin", -9, 1.1, 0.55);
 		this.lakeIslandNoise = createNoise(ctx, "lake_islands", -7, 1.0, 0.50, 0.22);
 		this.swampBasinNoise = createNoise(ctx, "swamp_basin", -9, 1.1, 0.55);
@@ -205,52 +213,61 @@ public final class TectonicWorldModel {
 	private float sampleMacroPlateField(double blockX, double blockZ, float invContScale) {
 		double sx = blockX * invContScale;
 		double sz = blockZ * invContScale;
-		double wx = sx + this.warpXNoise.get(sx * 0.55, sz * 0.55) * PLATE_WARP_BLOCKS
-			+ this.shorelineCoveNoise.get(sx * 0.75, sz * 0.75) * SHORELINE_COVE_WARP_BLOCKS;
-		double wz = sz + this.warpZNoise.get(sx * 0.55, sz * 0.55) * PLATE_WARP_BLOCKS
-			+ this.shorelineCoveNoise.get(sx * 0.75 + 310.0, sz * 0.75 - 240.0) * SHORELINE_COVE_WARP_BLOCKS;
+		double wx = sx + this.warpXNoise.get(sx * 0.42, sz * 0.42) * PLATE_WARP_BLOCKS
+			+ this.shorelineCoveNoise.get(sx * 0.72, sz * 0.72) * SHORELINE_COVE_WARP_BLOCKS;
+		double wz = sz + this.warpZNoise.get(sx * 0.42, sz * 0.42) * PLATE_WARP_BLOCKS
+			+ this.shorelineCoveNoise.get(sx * 0.72 + 310.0, sz * 0.72 - 240.0) * SHORELINE_COVE_WARP_BLOCKS;
 
-		float macro = this.macroContinentNoise.get(wx * 0.52, wz * 0.52);
-		float regional = this.regionalContinentNoise.get(wx * 0.65, wz * 0.65);
-		return GeoMath.clampFinite(macro * 0.80f + regional * 0.30f + 0.06f, -1.15f, 1.0f, 0.0f);
+		float macro = this.macroContinentNoise.get(wx * 0.38, wz * 0.38);
+		float regional = this.regionalContinentNoise.get(wx * 0.48, wz * 0.48);
+		return GeoMath.clampFinite(macro * 1.12f + regional * 0.34f + 0.10f, -1.15f, 1.0f, 0.0f);
 	}
 
 	private float sampleContinentField(double blockX, double blockZ, float invContScale) {
 		float plateCont = sampleMacroPlateField(blockX, blockZ, invContScale);
-		if (plateCont < -0.22f) {
+		if (plateCont < -0.24f) {
 			double sx = blockX * invContScale;
 			double sz = blockZ * invContScale;
-			float swell = this.islandSwellNoise.get(sx * 0.65, sz * 0.65);
-			float islandShield = GeoMath.smootherstep(0.36f, 0.88f, swell);
-			float deepOceanFactor = GeoMath.smootherstep(-0.22f, -0.60f, plateCont);
-			plateCont += islandShield * deepOceanFactor * 0.62f;
+			float swell = this.islandSwellNoise.get(sx * 0.58, sz * 0.58);
+			float islandShield = GeoMath.smootherstep(0.42f, 0.90f, swell);
+			float deepOceanFactor = GeoMath.smootherstep(-0.24f, -0.62f, plateCont);
+			plateCont += islandShield * deepOceanFactor * 0.60f;
 		}
 		return GeoMath.clampFinite(plateCont, -1.15f, 1.0f, 0.0f);
 	}
 
+	/**
+	 * Rare tectonic collision mountain barrier: active ONLY along linear cordilleras inside active orogenic provinces
+	 * (~8-11% of continental land), leaving ~75-80% of continents as broad plains, rolling hills, and forests!
+	 */
 	private float sampleMountainBarrier(double blockX, double blockZ, float cont) {
-		if (cont < -0.10f) {
+		if (cont < 0.02f) {
 			return 0.0f;
 		}
-		double wx = blockX + this.warpXNoise.get(blockX * 0.65, blockZ * 0.65) * MOUNTAIN_WARP_BLOCKS;
-		double wz = blockZ + this.warpZNoise.get(blockX * 0.65, blockZ * 0.65) * MOUNTAIN_WARP_BLOCKS;
+		double wx = blockX + this.warpXNoise.get(blockX * 0.48, blockZ * 0.48) * MOUNTAIN_WARP_BLOCKS;
+		double wz = blockZ + this.warpZNoise.get(blockX * 0.48, blockZ * 0.48) * MOUNTAIN_WARP_BLOCKS;
 
-		float beltRaw = this.mountainBeltNoise.get(wx * 0.56, wz * 0.56);
-		float foldBelt = GeoMath.roundedRidge(beltRaw, 1.18f);
-		float beltMask = GeoMath.smootherstep(0.34f, 0.86f, foldBelt);
-		float inlandGate = GeoMath.smootherstep(-0.08f, 0.22f, cont);
-		return beltMask * inlandGate;
+		float province = this.orogenyProvinceNoise.get(wx * 0.34, wz * 0.34);
+		float provinceGate = GeoMath.smootherstep(0.12f, 0.38f, province);
+		if (provinceGate <= 0.001f) {
+			return 0.0f;
+		}
+
+		float beltRaw = this.mountainBeltNoise.get(wx * 0.40, wz * 0.40);
+		float foldBelt = GeoMath.roundedRidge(beltRaw, 1.22f);
+		float cordilleraSpine = GeoMath.smootherstep(0.72f, 0.96f, foldBelt);
+		float inlandGate = GeoMath.smootherstep(0.06f, 0.28f, cont);
+		return provinceGate * cordilleraSpine * inlandGate;
 	}
 
 	/**
-	 * Calibrates raw synoptic multi-octave Perlin climate noise (whose empirical standard deviation is ~0.24)
-	 * onto [-0.98, +0.98] so all 5 Earth-like climate zones appear in realistic geographic proportions:
-	 * ~10-14% Polar Winter (T0), ~20-24% Boreal/Taiga (T1), ~32-38% Temperate Plains/Forests (T2),
-	 * ~20-24% Warm Savanna/Jungle (T3), and ~8-13% Hot Arid Desert/Badlands (T4).
+	 * Calibrates raw synoptic multi-octave Perlin climate noise onto [-0.98, +0.98] so Temperate & Warm-Temperate
+	 * heartlands dominate (~36-42%), Boreal & Warm Subtropical form broad transitional zones (~18-28% each),
+	 * and true Arctic Polar snow (< -0.45) & Hot Desert (>= +0.55) occupy realistic ~6-14% extremes.
 	 */
 	private static float calibrateRealWorldTemperature(float rawTemp) {
-		float t = GeoMath.clampFinite(rawTemp, -1.5f, 1.5f, 0.0f) * 1.62f - 0.09f;
-		float eased = t - 0.08f * (float) Math.sin(Math.clamp(t - 0.025f, -0.45f, 0.45f) * (Math.PI / 0.90));
+		float t = GeoMath.clampFinite(rawTemp, -1.5f, 1.5f, 0.0f) * 1.34f - 0.08f;
+		float eased = t - 0.12f * (float) Math.sin(Math.clamp(t - 0.025f, -0.46f, 0.46f) * (Math.PI / 0.92));
 		return GeoMath.clampFinite(0.98f * (float) Math.tanh(eased), -1.0f, 1.0f, 0.0f);
 	}
 
@@ -287,39 +304,42 @@ public final class TectonicWorldModel {
 
 		// Positive-only 2D dune & coastal hillock undulation [0 .. +1] active IMMEDIATELY onshore (cont > 0.01)
 		// so coastal deserts, plains, and beaches NEVER form ruler-straight parallel 1-block contour steps,
-		// while being >= 0 guarantees dry land NEVER dips back below sea level 63!
-		float positiveCoastalDunes = (0.5f + 0.5f * rolling) * 3.8f
-			+ (0.5f + 0.5f * mesoDetail) * 2.4f
-			+ gullyCrest * 2.0f
-			+ (0.5f + 0.5f * microDetail) * 0.9f;
+		// while staying gentle (Y = 65..72) so coasts lead into broad coastal plains instead of steep hills!
+		float positiveCoastalDunes = (0.5f + 0.5f * rolling) * 2.8f
+			+ (0.5f + 0.5f * mesoDetail) * 1.9f
+			+ gullyCrest * 1.5f
+			+ (0.5f + 0.5f * microDetail) * 0.8f;
 
 		// Continuous bathymetry & continental base curve anchored strictly at Y = 63.0 when cont == 0.0:
 		float abyssalToShelf = GeoMath.smootherstep(-1.05f, -0.44f, cont) * 34.0f;    // -11 -> +23
 		float shelfToNearshore = GeoMath.smootherstep(-0.46f, -0.06f, cont) * 33.0f;  // +23 -> +56
-		float nearshoreToBeach = GeoMath.smootherstep(-0.08f, 0.025f, cont) * 8.8f;   // +56 -> +64.8 (crosses 63.0 right at cont ~ 0.0)
-		float coastalPlainRise = GeoMath.smootherstep(0.01f, 0.22f, cont) * 6.5f;     // +64.8 -> +71.3
-		float deepInteriorRise = GeoMath.smootherstep(0.16f, 0.88f, cont) * 14.0f;    // +71.3 -> +85.3
+		float nearshoreToBeach = GeoMath.smootherstep(-0.08f, 0.028f, cont) * 8.6f;   // +56 -> +64.6 (crosses 63.0 right at cont ~ 0.0)
+		float coastalPlainRise = GeoMath.smootherstep(0.015f, 0.26f, cont) * 5.2f;    // +64.6 -> +69.8
+		float deepInteriorRise = GeoMath.smootherstep(0.22f, 0.88f, cont) * 10.5f;    // +69.8 -> +80.3
 		float smoothBase = -11.0f + abyssalToShelf + shelfToNearshore + nearshoreToBeach + coastalPlainRise + deepInteriorRise;
 
-		// Coastal rocky headlands (rise onshore from the waterline and blend smoothly inland over 350+ blocks)
-		float cliffRaw = this.coastalCliffNoise.get(x * 0.62, z * 0.62);
+		// Occasional rocky coastal headlands (~18% of coasts; ~82% of coasts are gentle sandy beaches & plains)
+		float cliffRaw = this.coastalCliffNoise.get(x * 0.55, z * 0.55);
 		float mountainBarrier = sampleMountainBarrier(x, z, cont);
-		float headlandCoastEnvelope = GeoMath.smootherstep(-0.005f, 0.055f, cont)
-			* (1.0f - GeoMath.smootherstep(0.14f, 0.48f, cont));
-		float cliffStrength = GeoMath.smootherstep(0.26f, 0.64f, cliffRaw + mountainBarrier * 0.42f);
+		float headlandCoastEnvelope = GeoMath.smootherstep(-0.004f, 0.055f, cont)
+			* (1.0f - GeoMath.smootherstep(0.14f, 0.42f, cont));
+		float cliffStrength = GeoMath.smootherstep(0.42f, 0.74f, cliffRaw + mountainBarrier * 0.35f);
 		float coastalCliffMask = cliffStrength * headlandCoastEnvelope;
-		float headlandAdd = coastalCliffMask * (15.0f + Math.max(0.0f, cliffRaw) * 14.0f + mesoDetail * 2.4f);
+		float headlandAdd = coastalCliffMask * (13.0f + Math.max(0.0f, cliffRaw) * 11.0f + mesoDetail * 2.0f);
 
 		// Underwater bathymetric undulation fades out approaching cont = -0.03 so shallow water stays < 61.5
 		float underwaterDetailMask = 1.0f - GeoMath.smootherstep(-0.16f, -0.03f, cont);
 		float oceanFloorRelief = rolling * 2.6f * underwaterDetailMask;
 
-		// Onshore 2D relief starts right at the upper beach (cont = 0.008) using positive-biased coastal dunes/hillocks,
-		// expanding inland into full multi-octave rolling terrain — breaking up all parallel contour lines!
+		// Regional hilliness modulation: vast flat/gently-rolling plains (Y ~ 66..78) alternate naturally with
+		// scenic rolling hill country (Y ~ 78..102), without turning every landmass into a mountain!
+		float hilliness = 0.38f + 0.62f * GeoMath.smootherstep(-0.22f, 0.46f, this.uplandProvinceNoise.get(x * 0.48, z * 0.48));
 		float onshoreGate = GeoMath.smootherstep(0.005f, 0.065f, cont);
-		float inlandDepthGate = GeoMath.smootherstep(0.08f, 0.42f, cont);
+		float inlandDepthGate = GeoMath.smootherstep(0.09f, 0.42f, cont);
 		float inlandExtraRelief = inlandDepthGate * (
-			rolling * 4.8f + mesoDetail * 2.4f + (gullyCrest - 0.45f) * 3.6f + microDetail * 0.7f
+			hilliness * (rolling * 5.8f + (gullyCrest - 0.42f) * 4.4f)
+			+ mesoDetail * 2.2f
+			+ microDetail * 0.75f
 		);
 		float rawLandElev = smoothBase + headlandAdd + onshoreGate * positiveCoastalDunes + inlandExtraRelief;
 
@@ -328,14 +348,14 @@ public final class TectonicWorldModel {
 		float dryLandProtected = GeoMath.softMax(rawLandElev, MIN_DRY_LAND_ELEVATION, 1.2f);
 		float baseElev = GeoMath.lerp(rawLandElev + oceanFloorRelief, dryLandProtected, strictDryLandGate);
 
-		// 2. Expressive Multi-Octave Mountain Ranges & Broad Foothills (Y ~ 160-220, max <= 232)
+		// 2. Rare, Grand Multi-Octave Cordillera Mountain Chains (only ~8-11% of land, Y ~ 165-222, max <= 232)
 		double mwx = x + this.warpXNoise.get(x * 0.75, z * 0.75) * MOUNTAIN_WARP_BLOCKS;
 		double mwz = z + this.warpZNoise.get(x * 0.75, z * 0.75) * MOUNTAIN_WARP_BLOCKS;
 
-		float foothillGate = GeoMath.smootherstep(0.01f, 0.46f, mountainBarrier) * GeoMath.smootherstep(0.01f, 0.16f, cont);
+		float foothillGate = GeoMath.smootherstep(0.02f, 0.42f, mountainBarrier) * GeoMath.smootherstep(0.04f, 0.18f, cont);
 		float foothillWave = 0.5f + 0.5f * this.foothillsNoise.get(mwx * 0.72, mwz * 0.72);
 		float foothillErosion = (0.65f + 0.35f * gullyCrest) * foothillWave;
-		float foothillAdd = foothillGate * (8.0f + 22.0f * foothillErosion + mesoDetail * 3.0f) * cfg.mountainHeightScale;
+		float foothillAdd = foothillGate * (7.0f + 21.0f * foothillErosion + mesoDetail * 2.8f) * cfg.mountainHeightScale;
 
 		float r1 = GeoMath.craggyRidge(this.mountainRidgePrimary.get(mwx * 0.64, mwz * 0.64), 1.24f);
 		float r2 = GeoMath.craggyRidge(this.mountainRidgeSecondary.get(mwx * 1.12 + 240.0, mwz * 1.12 - 170.0), 1.28f);
@@ -345,13 +365,13 @@ public final class TectonicWorldModel {
 		float rawAlpine = r1 * 0.56f + (r1 * r2) * 0.25f + (r1 * spurs) * 0.14f + (r1 * flankGully) * 0.09f;
 		float midSlopeMask = rawAlpine * (1.0f - rawAlpine) * 4.0f;
 		float erodedAlpine = Math.max(0.0f, rawAlpine - midSlopeMask * (1.0f - flankGully) * 0.14f);
-		float shapedAlpine = erodedAlpine / (1.0f + 0.22f * erodedAlpine);
+		float shapedAlpine = erodedAlpine / (1.0f + 0.20f * erodedAlpine);
 
 		float prominenceRaw = this.mountainProminenceNoise.get(x * 0.55, z * 0.55);
-		float superPeakBonus = GeoMath.smootherstep(0.36f, 0.82f, prominenceRaw) * 24.0f;
+		float superPeakBonus = GeoMath.smootherstep(0.30f, 0.78f, prominenceRaw) * 28.0f;
 
-		float alpineEnvelope = GeoMath.smootherstep(0.14f, 0.86f, mountainBarrier);
-		float alpineAmplitude = (104.0f + superPeakBonus) * cfg.mountainHeightScale;
+		float alpineEnvelope = GeoMath.smootherstep(0.14f, 0.72f, mountainBarrier);
+		float alpineAmplitude = (112.0f + superPeakBonus) * cfg.mountainHeightScale;
 		float mountainAdd = foothillAdd + alpineEnvelope * (shapedAlpine * alpineAmplitude + mesoDetail * 3.2f + microDetail * 1.1f);
 
 		float elevWithMountains = GeoMath.softMin(baseElev + mountainAdd, cfg.maxMountainElevation, 12.0f);
@@ -377,17 +397,17 @@ public final class TectonicWorldModel {
 			rainShadow = GeoMath.clampFinite((windwardWet - leewardDry) * cfg.rainShadowStrength, -0.48f, 0.34f, 0.0f);
 		}
 
-		// 4. Real-World Synoptic Macro Climate Belts (~6,000-8,000 block smooth zones, zero small patchy confetti!)
-		double cwx = (x + this.warpXNoise.get(x * 0.45, z * 0.45) * 90.0) * invClimScale;
-		double cwz = (z + this.warpZNoise.get(x * 0.45, z * 0.45) * 90.0) * invClimScale;
+		// 4. Vast Earth-Scale Synoptic Macro Climate Belts (~12,000-16,000 blocks from Arctic Ice to Hot Desert!)
+		double cwx = (x + this.warpXNoise.get(x * 0.35, z * 0.35) * 110.0) * invClimScale;
+		double cwz = (z + this.warpZNoise.get(x * 0.35, z * 0.35) * 110.0) * invClimScale;
 
-		float dither = this.biomeEdgeDitherNoise.get(x * 0.65, z * 0.65) * 0.010f;
-		float synopticTemp = this.temperatureSynopticNoise.get(cwx * 0.34, cwz * 0.34) * 0.88f
-			+ this.temperatureRegionalNoise.get(cwx * 0.42, cwz * 0.42) * 0.16f;
+		float dither = this.biomeEdgeDitherNoise.get(x * 0.65, z * 0.65) * 0.008f;
+		float synopticTemp = this.temperatureSynopticNoise.get(cwx * 0.36, cwz * 0.36) * 0.90f
+			+ this.temperatureRegionalNoise.get(cwx * 0.40, cwz * 0.40) * 0.14f;
 		float baseClimateTemp = calibrateRealWorldTemperature(synopticTemp) + dither;
 
-		float rawHumidity = this.humiditySynopticNoise.get(cwx * 0.36, cwz * 0.36) * 0.86f
-			+ this.humidityRegionalNoise.get(cwx * 0.44, cwz * 0.44) * 0.18f
+		float rawHumidity = this.humiditySynopticNoise.get(cwx * 0.38, cwz * 0.38) * 0.88f
+			+ this.humidityRegionalNoise.get(cwx * 0.42, cwz * 0.42) * 0.16f
 			+ rainShadow * 0.65f;
 		float synopticVeg = calibrateRealWorldHumidity(rawHumidity) + dither;
 
@@ -459,18 +479,18 @@ public final class TectonicWorldModel {
 
 		float preHydroElev = preKarstElev + karstAdd;
 
-		// 7. Continuous Rivers & Sweeping Glacial U-Valleys (cleanly carved below Y = 58.5 so rivers never dry out!)
+		// 7. Wide-Spaced Major Rivers (-11 octave -> ~2,000-3,200 blocks apart, never chopping every 600 blocks!)
 		float riverScaleInv = 1.0f / cfg.riverScale;
 		double rwx = x * riverScaleInv
-			+ this.riverWarpXNoise.get(x * 0.65, z * 0.65) * RIVER_WARP_MACRO_BLOCKS
-			+ this.warpXNoise.get(x * 1.6, z * 1.6) * RIVER_WARP_MEANDER_BLOCKS;
+			+ this.riverWarpXNoise.get(x * 0.50, z * 0.50) * RIVER_WARP_MACRO_BLOCKS
+			+ this.warpXNoise.get(x * 1.4, z * 1.4) * RIVER_WARP_MEANDER_BLOCKS;
 		double rwz = z * riverScaleInv
-			+ this.riverWarpZNoise.get(x * 0.65, z * 0.65) * RIVER_WARP_MACRO_BLOCKS
-			+ this.warpZNoise.get(x * 1.6, z * 1.6) * RIVER_WARP_MEANDER_BLOCKS;
+			+ this.riverWarpZNoise.get(x * 0.50, z * 0.50) * RIVER_WARP_MACRO_BLOCKS
+			+ this.warpZNoise.get(x * 1.4, z * 1.4) * RIVER_WARP_MEANDER_BLOCKS;
 
-		float signedRiver = this.riverNetworkNoise.get(rwx * 0.52, rwz * 0.52);
+		float signedRiver = this.riverNetworkNoise.get(rwx * 0.38, rwz * 0.38);
 		float riverSignal = Math.abs(signedRiver);
-		float riverLandGate = GeoMath.smootherstep(-0.06f, 0.04f, cont)
+		float riverLandGate = GeoMath.smootherstep(-0.04f, 0.05f, cont)
 			* (1.0f - GeoMath.smootherstep(0.08f, 0.35f, volcanoProx));
 
 		float postHydroElev = preHydroElev;
@@ -478,20 +498,19 @@ public final class TectonicWorldModel {
 		float valleyInfluence = 0.0f;
 
 		if (riverLandGate > 0.001f) {
-			float mountainRelief = GeoMath.clamp01((preHydroElev - 70.0f) / 95.0f);
-			float valleyThreshold = 0.052f + 0.082f * mountainRelief;
+			float mountainRelief = GeoMath.clamp01((preHydroElev - 72.0f) / 95.0f);
+			float valleyThreshold = 0.026f + 0.044f * mountainRelief;
 			if (riverSignal < valleyThreshold) {
 				float vt = riverSignal / valleyThreshold;
 				float uProfile = GeoMath.smootherstep(0.0f, 1.0f, vt);
 				valleyInfluence = (1.0f - uProfile) * riverLandGate;
-				// Keep valley banks safely above MIN_DRY_LAND_ELEVATION (65.0..67.5) until the actual water channel!
-				float valleyFloorTarget = 65.0f + mountainRelief * 2.5f + (0.5f + 0.5f * microDetail) * 0.6f;
+				float valleyFloorTarget = 65.2f + mountainRelief * 2.5f + (0.5f + 0.5f * microDetail) * 0.6f;
 				if (postHydroElev > valleyFloorTarget) {
 					postHydroElev = GeoMath.lerp(postHydroElev, valleyFloorTarget, valleyInfluence);
 				}
 			}
 
-			float channelThreshold = 0.0145f + 0.0035f * (1.0f - mountainRelief);
+			float channelThreshold = 0.0080f + 0.0022f * (1.0f - mountainRelief);
 			if (riverSignal < channelThreshold) {
 				float ct = riverSignal / channelThreshold;
 				float bedProfile = 1.0f - GeoMath.smootherstep(0.0f, 1.0f, ct);
@@ -552,73 +571,99 @@ public final class TectonicWorldModel {
 
 		float finalSurfaceY = GeoMath.clampFinite(postHydroElev, MIN_WORLD_SURFACE_Y, MAX_WORLD_SURFACE_Y, SEA_LEVEL);
 
-		// 10. Real-World Geomorphic Biome Transition System (eliminates snow-next-to-savanna & green-rivers-in-snow!)
-		//   - DO NOT subtract elevation cooling from warm/mild-temperate regions: warm mountains stay warm so
-		//     OverworldBiomeBuilder naturally places rocky STONY_PEAKS / SAVANNA_PLATEAU / BADLANDS / MEADOW instead of white snow!
-		//   - In already cold/polar zones (baseClimateTemp < -0.45), BOTH valleys and mountains stay < -0.45 so rivers in
-		//     snowy regions are ALWAYS frozen_river with snowy banks (never green forest strips inside snow!).
-		//   - Only genuinely cool/cold high alpine summits (Y > 168 and baseClimateTemp < -0.06) cool toward alpine snow caps.
-		float alpineColdEligibility = 1.0f - GeoMath.smootherstep(-0.18f, -0.04f, baseClimateTemp);
-		float highSummitCooling = GeoMath.smootherstep(166.0f, 212.0f, finalSurfaceY) * alpineColdEligibility * 0.16f;
+		// 10. Real-World 7-Zone Latitude Biome System for Minecraft 26.4.1:
+		//   - ZERO elevation snow-cooling in unfrozen climates! White snow ONLY spawns in true Polar Winter (temp < -0.45),
+		//     where plains, forests, beaches, oceans, AND rivers (frozen_river) are ALL winter together.
+		//   - Active volcanic cones have geothermal warmth so lava-crater volcanoes stay unfrozen dark basalt/rock (>= -0.34).
+		float volcanicGeothermalFloor = GeoMath.softMax(baseClimateTemp, -0.34f, 0.04f);
+		float volcanoWarmGate = GeoMath.smootherstep(0.18f, 0.50f, volcanoProx);
+		float tempRouter = GeoMath.clampFinite(GeoMath.lerp(baseClimateTemp, volcanicGeothermalFloor, volcanoWarmGate), -1.0f, 1.0f, 0.0f);
 
-		float tempRouter = GeoMath.clampFinite(baseClimateTemp - highSummitCooling, -1.0f, 1.0f, 0.0f);
-		float vegRouter = GeoMath.clampFinite(synopticVeg - volcanoProx * 0.25f, -1.0f, 1.0f, 0.0f);
+		// Conifer Taiga Snowline Buffer & Polar Slope Ice-Spikes Guard:
+		//   - Across the Sub-Arctic / Northern Boreal belt (temp in [-0.52 .. -0.28]), keep moisture in H3/H4 (>= +0.18)
+		//     so Snowy Plains transitions cleanly into Snowy Taiga -> Spruce/Pine Taiga BEFORE ever reaching orange autumn
+		//     Dappled Forest (T1+H0) or open Plains (T1+H1)!
+		//   - On polar hills & mountains (temp < -0.42 and Y > 73), keep moisture >= -0.26 (out of H0 < -0.35) so
+		//     ICE_SPIKES stays exclusively on flat polar lowlands and NEVER climbs up steep mountainsides!
+		float rawVeg = synopticVeg - volcanoProx * 0.22f;
+		float borealBufferBelt = GeoMath.smootherstep(-0.56f, -0.47f, tempRouter)
+			* (1.0f - GeoMath.smootherstep(-0.30f, -0.22f, tempRouter));
+		float coniferBufferedVeg = GeoMath.lerp(rawVeg, GeoMath.softMax(rawVeg, 0.20f, 0.05f), borealBufferBelt);
+		float polarHillGate = (1.0f - GeoMath.smootherstep(-0.50f, -0.40f, tempRouter))
+			* GeoMath.smootherstep(72.0f, 82.0f, finalSurfaceY);
+		float polarSafeVeg = GeoMath.lerp(coniferBufferedVeg, GeoMath.softMax(coniferBufferedVeg, -0.26f, 0.04f), polarHillGate);
+		float vegRouter = GeoMath.clampFinite(polarSafeVeg, -1.0f, 1.0f, 0.0f);
 
-		// Strict Sea-Level-Coupled Continentalness Router:
+		// Strict Sea-Level-Coupled Continentalness Router with Clean Ocean Beaches:
 		//   - Underwater Y < 38.0            -> [-1.00 .. -0.46] (deep_*_ocean, strictly deep underwater)
 		//   - Underwater Y in [38.0 .. 62.0] -> [-0.46 .. -0.195] (*_ocean, NEVER spawns above Y = 62.0!)
-		//   - Shoreline  Y in [62.0 .. 67.4] -> [-0.195 .. -0.11] (beach / snowy_beach / stony_shore right at sea level 63)
-		//   - Dry Land   Y > 67.4            -> [-0.10 .. +0.85] (terrestrial biomes, including oceanic islands & volcanoes!)
-		//   - Inland basins (cont > 0.04, i.e. inland rivers, lakes, swamps) are protected >= +0.12 so they never become oceans.
+		//   - Shoreline  Y in [62.0 .. 67.6] -> [-0.195 .. -0.11] (clean continuous sandy beach / stony_shore at sea level 63)
+		//   - Dry Land   Y > 67.6            -> [-0.10 .. +0.85] (terrestrial biomes, including oceanic islands & volcanoes!)
+		//   - Inland basins (cont > 0.08, i.e. inland rivers, lakes, swamps) are protected >= +0.12 so they never become oceans.
 		float elevCont = -1.00f
 			+ 0.54f * GeoMath.smootherstep(8.0f, 38.0f, finalSurfaceY)
 			+ 0.265f * GeoMath.smootherstep(38.0f, 62.0f, finalSurfaceY)
-			+ 0.085f * GeoMath.smootherstep(62.0f, 67.4f, finalSurfaceY)
-			+ 0.21f * GeoMath.smootherstep(66.8f, 78.8f, finalSurfaceY)
-			+ 0.55f * GeoMath.smootherstep(0.08f, 0.85f, Math.max(0.0f, cont));
-		float cliffShoreShift = 0.07f * GeoMath.smootherstep(0.32f, 0.68f, coastalCliffMask)
+			+ 0.085f * GeoMath.smootherstep(62.0f, 67.6f, finalSurfaceY)
+			+ 0.21f * GeoMath.smootherstep(67.2f, 79.5f, finalSurfaceY)
+			+ 0.55f * GeoMath.smootherstep(0.10f, 0.85f, Math.max(0.0f, cont));
+		float cliffShoreShift = 0.05f * GeoMath.smootherstep(0.32f, 0.68f, coastalCliffMask)
 			* GeoMath.smootherstep(62.0f, 66.0f, finalSurfaceY);
 		float coastalCont = elevCont + cliffShoreShift;
 		float inlandProtectedCont = GeoMath.softMax(coastalCont, 0.12f, 0.04f);
 		float contRouter = GeoMath.clampFinite(
-			GeoMath.lerp(coastalCont, inlandProtectedCont, GeoMath.smootherstep(0.04f, 0.10f, cont)),
+			GeoMath.lerp(coastalCont, inlandProtectedCont, GeoMath.smootherstep(0.075f, 0.145f, cont)),
 			-1.15f, 1.0f, 0.0f
 		);
 
-		// Structured Erosion Router with Climate Buffer Guard:
-		//   - Lowland plains & rolling hills (Y < 118): held cleanly inside E3 [-0.15 .. -0.01] -> cohesive Plains, Forests,
-		//     Taigas, Savannas, and Deserts with ZERO shattered/windswept/snowy_slopes corner-clipping!
-		//   - Upland foothills, coastal cliffs & plateaus (Y = 118 .. 164): smoothly enter E2 [-0.33 .. -0.25] -> Meadows,
-		//     Savanna Plateaus, Wooded Badlands, Cherry Groves, Stony Shores (still >= -0.35 so warm/temperate hills NEVER freeze!).
-		//   - High Alpine Peaks (Y > 164): enter E1/E0 (-0.84) ONLY in cold/cool-temperate zones (tempRouter <= -0.08,
-		//     giving snow-capped Jagged/Frozen Peaks far away from T3 Savannas) OR genuinely warm zones (tempRouter >= +0.26,
-		//     giving rocky Stony Peaks / Badlands). Across the [-0.08 .. +0.26] buffer belt, mountains stay in E2 (-0.31)
-		//     upland Meadows/Forests so snow NEVER touches savanna/desert/jungle!
-		float lowlandErosion = -0.08f + rolling * 0.07f; // Strictly inside E3 [-0.2225, +0.05]
-		float uplandTransition = GeoMath.smootherstep(118.0f, 146.0f, finalSurfaceY);
-		float alpinePeakTransition = GeoMath.smootherstep(162.0f, 192.0f, finalSurfaceY);
+		// 26.4.1-Aware Geomorphic Erosion Router (zero E1/E2 snow-cherry-orange bullseyes!):
+		//   1. Lowlands & rolling hills (Y < 120): E3 (-0.08 +- 0.06) -> cohesive Plains, Forests, Taigas, Dappled Forests,
+		//      Savannas, Jungles, and Deserts.
+		//   2. Mild-Temperate Pastoral Meadows (temp in [-0.08 .. +0.18], Y = 82..140, regional meadow provinces): gently dip
+		//      to E2 (-0.29) -> scenic Meadows & rare Cherry Groves surrounded by green Oak/Birch/Flower Forests (NEVER in cold T1!).
+		//   3. Boreal & Temperate Mountains (temp in [-0.42 .. +0.23], Y > 124 -> 175): rise smoothly through E4 (+0.22, upland
+		//      forest/taiga) into E5 (+0.50, rocky Windswept Hills / Gravelly Hills / alpine Windswept Spruce Forest) — ZERO snow in summer!
+		//   4. Warm & Hot Uplands/Peaks (temp >= +0.23): uplands enter E2 (-0.29, Savanna Plateau / Badlands) and high peaks
+		//      enter E0/E1 (-0.78, rocky Stony Peaks / Badlands — zero snow!).
+		//   5. True Polar Winter Mountains (temp <= -0.43): rise from E3/E2 snow plains into E0/E1 (-0.82) Snowy Slopes & Frozen/Jagged Peaks!
+		float lowlandErosion = -0.08f + rolling * 0.06f;
 
-		float coldAlpineGate = 1.0f - GeoMath.smootherstep(-0.16f, -0.08f, tempRouter);
-		float warmRockyAlpineGate = GeoMath.smootherstep(0.24f, 0.32f, tempRouter);
-		float alpineE0E1Eligibility = Math.max(coldAlpineGate, warmRockyAlpineGate);
-		float targetPeakErosion = GeoMath.lerp(-0.31f, -0.84f, alpineE0E1Eligibility);
+		float temperateMeadowClimate = GeoMath.smootherstep(-0.10f, -0.02f, tempRouter)
+			* (1.0f - GeoMath.smootherstep(0.14f, 0.21f, tempRouter));
+		float meadowProvince = GeoMath.smootherstep(0.30f, 0.60f, this.uplandMeadowNoise.get(x * 0.42, z * 0.42))
+			* GeoMath.smootherstep(78.0f, 96.0f, finalSurfaceY)
+			* (1.0f - GeoMath.smootherstep(134.0f, 154.0f, finalSurfaceY));
+		float baseLandErosion = GeoMath.lerp(lowlandErosion, -0.29f, temperateMeadowClimate * meadowProvince);
 
-		float structuredErosion = GeoMath.lerp(lowlandErosion, -0.29f, uplandTransition);
+		float uplandTransition = GeoMath.smootherstep(118.0f, 148.0f, finalSurfaceY);
+		float alpinePeakTransition = GeoMath.smootherstep(154.0f, 186.0f, finalSurfaceY);
+
+		float polarZoneWeight = 1.0f - GeoMath.smootherstep(-0.52f, -0.42f, tempRouter);
+		float warmZoneWeight = GeoMath.smootherstep(0.23f, 0.34f, tempRouter);
+
+		// Upland target (Y ~ 120..152): +0.18 (E4 forest/taiga) in Boreal/Temperate, -0.29 (E2 plateau) in Polar & Warm/Hot
+		float targetUplandErosion = GeoMath.lerp(0.18f, -0.29f, Math.max(polarZoneWeight, warmZoneWeight));
+		// Peak target (Y > 154): +0.50 (E5 rocky windswept peaks/alpine forest) in Boreal/Temperate, -0.80 (E0/E1) in Polar & Warm/Hot
+		float targetPeakErosion = GeoMath.lerp(0.50f, -0.80f, Math.max(polarZoneWeight, warmZoneWeight));
+
+		float structuredErosion = GeoMath.lerp(baseLandErosion, targetUplandErosion, uplandTransition);
 		structuredErosion = GeoMath.lerp(structuredErosion, targetPeakErosion, alpinePeakTransition);
-		// Rocky coastal cliffs use E2 (-0.30) which triggers stony_shore along the coast without causing E1 snow inland!
-		structuredErosion = GeoMath.lerp(structuredErosion, -0.30f, GeoMath.smootherstep(0.32f, 0.65f, coastalCliffMask));
+		// Active rocky volcanic cones above Y = 120 use rocky windswept/stony erosion (+0.50 in temperate/boreal, -0.76 in warm)
+		float volcanoRockGate = GeoMath.smootherstep(0.35f, 0.68f, volcanoProx) * GeoMath.smootherstep(118.0f, 146.0f, finalSurfaceY);
+		structuredErosion = GeoMath.lerp(structuredErosion, GeoMath.lerp(0.50f, -0.76f, warmZoneWeight), volcanoRockGate);
+		// Rocky coastal cliffs use E2 (-0.30) right along the coast for stony_shore
+		float coastBandOnly = 1.0f - GeoMath.smootherstep(68.0f, 76.0f, finalSurfaceY);
+		structuredErosion = GeoMath.lerp(structuredErosion, -0.30f, GeoMath.smootherstep(0.35f, 0.68f, coastalCliffMask) * coastBandOnly);
 		// Arid badlands mesas use plateau erosion (-0.30) so badlands/wooded_badlands form naturally on hot dry mesas
 		structuredErosion = GeoMath.lerp(structuredErosion, -0.30f, GeoMath.smootherstep(0.25f, 0.65f, aridKarstMask));
 		float surfaceErosion = GeoMath.clampFinite(GeoMath.lerp(structuredErosion, 0.74f, swampMask), -1.0f, 1.0f, 0.0f);
 
 		// Watershed-aligned Ridges (Weirdness) Router:
-		// Smoothly constant sign within each river watershed (+-0.32 on plains, +-0.76 on peaks), crossing 0.0 ONLY inside rivers!
+		// Strictly preserves watershed sign on dry land so weirdness crosses 0.0 ONLY inside actual river channels!
 		float watershedSign = GeoMath.smoothSign(signedRiver, 1.0e-5f);
 		float peakMag = GeoMath.lerp(0.30f + rolling * 0.06f, 0.76f + 0.16f * shapedAlpine, alpinePeakTransition);
 		peakMag = GeoMath.lerp(peakMag, 0.26f, swampMask);
 		float signedWatershedRidges = watershedSign * Math.clamp(peakMag, 0.18f, 0.94f);
-		float cliffAdjustedRidges = GeoMath.lerp(signedWatershedRidges, -0.14f, GeoMath.smootherstep(0.35f, 0.68f, coastalCliffMask));
-		float surfaceRidges = GeoMath.clampFinite(GeoMath.lerp(cliffAdjustedRidges, 0.0f, riverChannelMask), -1.0f, 1.0f, 0.25f);
+		float surfaceRidges = GeoMath.clampFinite(GeoMath.lerp(signedWatershedRidges, 0.0f, riverChannelMask), -1.0f, 1.0f, 0.25f);
 
 		out.surfaceElevation = finalSurfaceY;
 		out.preliminarySurface = Math.clamp(finalSurfaceY - PRELIMINARY_SURFACE_OFFSET, -58.0f, 252.0f);

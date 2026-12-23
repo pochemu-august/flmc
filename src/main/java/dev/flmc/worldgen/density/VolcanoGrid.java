@@ -7,17 +7,17 @@ import dev.flmc.worldgen.math.GeoMath;
  * {@link TectonicWorldModel} and surface geothermal features so hot springs always align with actual volcanoes.
  */
 public final class VolcanoGrid {
-	public static final double BASE_CELL_SIZE = 1600.0;
-	public static final float BASE_SPAWN_CHANCE = 0.22f;
+	public static final double BASE_CELL_SIZE = 2400.0;
+	public static final float BASE_SPAWN_CHANCE = 0.16f;
 	public static final float MIN_SPAWN_CHANCE = 0.04f;
-	public static final float MAX_SPAWN_CHANCE = 0.60f;
+	public static final float MAX_SPAWN_CHANCE = 0.50f;
 
 	public static final double JITTER_MARGIN = 0.20;
 	public static final double JITTER_SPAN = 0.60;
 
-	public static final float MIN_CONE_RADIUS = 230.0f;
-	public static final float CONE_RADIUS_VARIATION = 90.0f;
-	public static final float INFLUENCE_RADIUS_MULTIPLIER = 1.55f;
+	public static final float MIN_CONE_RADIUS = 210.0f;
+	public static final float CONE_RADIUS_VARIATION = 80.0f;
+	public static final float INFLUENCE_RADIUS_MULTIPLIER = 1.50f;
 
 	public static final float OCEANIC_VOLCANO_MAX_CONT = -0.36f;
 	public static final float CONTINENTAL_VOLCANO_MIN_CONT = 0.14f;

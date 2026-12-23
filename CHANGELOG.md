@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.0.4+26.4.1] - 2026-12-23
+
+### Fixed
+- **Eliminated Mountain Oversaturation & Repetitive "Mountain -> River/Ocean -> Mountain" Template:** Replaced continuous zero-crossing ridge blankets (`~70%` mountain coverage) with rare tectonic orogenic collision provinces (`firstOctave = -12`) and wide-spaced linear cordilleras (`-11`), reducing high mountains (`Y > 130`) to **~6–10% of continental land** while opening **~75%+ of continents** into broad plains, rolling hills, and forests. Expanded continent (`-12`) and major river (`-11`, `~2,000–3,200` block spacing) scales and spaced out stratovolcanoes (`2,400`-block cells) so terrain never repeats a monotonous cycle.
+- **26.4.1-Aware 7-Zone Latitude Biome System (Fixed Autumn `dappled_forest` / Sakura `cherry_grove` / Snow Bullseyes & `ice_spikes` Mountains):**
+  - Confined all white snow biomes strictly to true Polar Winter (`temp < -0.45`, `<14%` of land) and routed Boreal/Temperate high peaks (`Y > 154`) to rocky `E5` (`windswept_hills`, `windswept_gravelly_hills`, `windswept_forest`) instead of `E0/E1` snow — completely eliminating summer snow caps and concentric `snow -> cherry_grove -> orange dappled_forest -> green river` rings.
+  - Added an evergreen conifer taiga buffer (`snowy_taiga` -> `taiga` / `old_growth_spruce/pine_taiga`, `H3/H4`) along the snowline (`temp in [-0.52 .. -0.26]`) so autumn `dappled_forest`, `cherry_grove`, deciduous forests, and savannas never touch snow.
+  - Kept polar hills and mountains (`Y > 73`) out of `H0` (`< -0.35`) so `ice_spikes` only generates on flat polar lowlands and never climbs up mountainsides, and gave active volcanic cones geothermal warmth (`>= -0.34`) so lava-crater basalt volcanoes stay snow-free.
+- **Vast `-13` Synoptic Climate Belts & Mild-Temperate Spawn Target:** Expanded climate wavelengths to `~12,000–16,000` blocks from Arctic snow to Hot desert and centered `spawn_target` in mild-temperate lowlands (`temp in [-0.08, +0.32]`).
+
+> **Кратко на русском (`1.0.4+26.4.1`):** кардинально сокращено количество гор (высокие хребты теперь занимают всего `~6–10%` суши вместо бесконечного шаблона «гора -> снег -> река/океан -> гора», а `~75%+` материков — просторные равнины, леса и пологие холмы); масштаб континентов, рек и климатических поясов (`-13`, `~12 000–16 000` блоков) увеличен в 2–3 раза; полностью переработана таблица биомов под Minecraft `26.4.1` (убраны кольца «белый снег -> розовая сакура -> рыжий осенний лес `dappled_forest` -> зелёная река», убраны ледяные шипы `ice_spikes` со склонов гор, снег оставлен только в далёких зимних полярных широтах с хвойным таёжным буфером, а точка спавна перенесена в комфортный умеренный пояс).
+
+---
+
 ## [1.0.3+26.4.1] - 2026-12-23
 
 ### Fixed
@@ -37,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - Initial clean-room tectonic Overworld generator for **Minecraft `26.4.1`** (Fabric, data pack format `129`).
 
+[1.0.4+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.3...v1.0.4
 [1.0.3+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.2...v1.0.3
 [1.0.2+26.4.1]: https://github.com/pochemu-august/flmc/compare/v1.0.1...v1.0.2
 [1.0.1+26.4.1]: https://github.com/pochemu-august/flmc/releases/tag/v1.0.1

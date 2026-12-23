@@ -65,13 +65,17 @@ public class FlmcWorldgenTest {
 
 	private static final Set<ResourceKey<Biome>> FROZEN_SURFACE_BIOMES = Set.of(
 		Biomes.SNOWY_PLAINS, Biomes.ICE_SPIKES, Biomes.SNOWY_TAIGA, Biomes.SNOWY_BEACH,
-		Biomes.SNOWY_SLOPES, Biomes.GROVE, Biomes.FROZEN_PEAKS, Biomes.JAGGED_PEAKS, Biomes.FROZEN_RIVER
+		Biomes.SNOWY_SLOPES, Biomes.GROVE, Biomes.FROZEN_PEAKS, Biomes.JAGGED_PEAKS,
+		Biomes.FROZEN_RIVER, Biomes.FROZEN_OCEAN, Biomes.DEEP_FROZEN_OCEAN
 	);
 
-	private static final Set<ResourceKey<Biome>> WARM_OR_HOT_BIOMES = Set.of(
+	private static final Set<ResourceKey<Biome>> SNOW_INCOMPATIBLE_BIOMES = Set.of(
+		Biomes.DAPPLED_FOREST, Biomes.CHERRY_GROVE, Biomes.FLOWER_FOREST,
+		Biomes.BIRCH_FOREST, Biomes.OLD_GROWTH_BIRCH_FOREST, Biomes.DARK_FOREST,
+		Biomes.SUNFLOWER_PLAINS, Biomes.SWAMP, Biomes.MANGROVE_SWAMP,
 		Biomes.SAVANNA, Biomes.SAVANNA_PLATEAU, Biomes.WINDSWEPT_SAVANNA,
 		Biomes.DESERT, Biomes.BADLANDS, Biomes.WOODED_BADLANDS, Biomes.ERODED_BADLANDS,
-		Biomes.JUNGLE, Biomes.SPARSE_JUNGLE, Biomes.BAMBOO_JUNGLE, Biomes.MANGROVE_SWAMP
+		Biomes.JUNGLE, Biomes.SPARSE_JUNGLE, Biomes.BAMBOO_JUNGLE, Biomes.WARM_OCEAN
 	);
 
 	private static RegistryAccess.Frozen worldRegistries;
@@ -88,7 +92,7 @@ public class FlmcWorldgenTest {
 			"flmc_test",
 			Component.literal("FLMC Resources"),
 			PackSource.BUILT_IN,
-			Optional.of(new KnownPack("flmc", "flmc", "1.0.3"))
+			Optional.of(new KnownPack("flmc", "flmc", "1.0.4"))
 		);
 		Path resourcesRoot = Path.of("src", "main", "resources").toAbsolutePath();
 		assertTrue(resourcesRoot.toFile().isDirectory(), "src/main/resources must exist");
@@ -211,16 +215,23 @@ public class FlmcWorldgenTest {
 		int warmCount = 0;
 		int hotCount = 0;
 		int totalLand = 0;
+		int snowyLandCount = 0;
 
-		int neighborDist = 64;
-		for (int x = -12000; x <= 12000; x += 96) {
-			for (int z = -12000; z <= 12000; z += 96) {
+		int neighborDist = 128;
+		for (int x = -18000; x <= 18000; x += 120) {
+			for (int z = -18000; z <= 18000; z += 120) {
 				float elev = elevSampler.sampleValue(x, 64, z);
 				float temp = tempSampler.sampleValue(x, 64, z);
 				int surfY = Math.max(63, Math.round(elev));
 
+				Holder<Biome> centerBiome = biomeSource.getNoiseBiome(climateSampler.sample(x >> 2, (surfY + 2) >> 2, z >> 2));
+				ResourceKey<Biome> centerKey = centerBiome.unwrapKey().orElseThrow();
+
 				if (elev >= 64.0f) {
 					totalLand++;
+					if (FROZEN_SURFACE_BIOMES.contains(centerKey)) {
+						snowyLandCount++;
+					}
 					if (temp < -0.45f) polarCount++;
 					else if (temp < -0.15f) coldCount++;
 					else if (temp < 0.20f) temperateCount++;
@@ -228,8 +239,21 @@ public class FlmcWorldgenTest {
 					else hotCount++;
 				}
 
-				Holder<Biome> centerBiome = biomeSource.getNoiseBiome(climateSampler.sample(x >> 2, (surfY + 2) >> 2, z >> 2));
-				ResourceKey<Biome> centerKey = centerBiome.unwrapKey().orElseThrow();
+				// White snow/ice biomes MUST NEVER pop up in summer/temperate/autumn zones (temp > -0.40)!
+				if (FROZEN_SURFACE_BIOMES.contains(centerKey)) {
+					assertTrue(
+						temp <= -0.40f,
+						"Unexpected snow biome " + centerKey.identifier() + " outside winter zone at (" + x + "," + z + ") with temp=" + temp
+					);
+				}
+
+				// Ice Spikes MUST NEVER climb up steep hills or mountains (Y > 80)!
+				if (centerKey.equals(Biomes.ICE_SPIKES)) {
+					assertTrue(
+						elev <= 80.0f,
+						"ICE_SPIKES spawned on hill/mountain slope at (" + x + "," + z + ") elev=" + elev
+					);
+				}
 
 				// Inside polar winter zones, rivers must be frozen_river (never warm unfrozen river strips!)
 				if (temp < -0.50f && riverSampler.sampleValue(x, 64, z) > 0.85f) {
@@ -239,8 +263,9 @@ public class FlmcWorldgenTest {
 					);
 				}
 
-				// Check 64-block neighbors: frozen snowy biomes must NEVER touch warm/hot savanna/desert/badlands/jungle!
-				if (FROZEN_SURFACE_BIOMES.contains(centerKey) || WARM_OR_HOT_BIOMES.contains(centerKey)) {
+				// Check 128-block neighbors: frozen snowy/ice biomes must NEVER touch dappled_forest (autumn), cherry_grove,
+				// temperate deciduous forests, savannas, jungles, deserts, or badlands — always buffered by conifer taiga!
+				if (FROZEN_SURFACE_BIOMES.contains(centerKey) || SNOW_INCOMPATIBLE_BIOMES.contains(centerKey)) {
 					int[][] dirs = {{neighborDist, 0}, {-neighborDist, 0}, {0, neighborDist}, {0, -neighborDist}};
 					for (int[] d : dirs) {
 						int nx = x + d[0];
@@ -248,11 +273,11 @@ public class FlmcWorldgenTest {
 						int ny = Math.max(63, Math.round(elevSampler.sampleValue(nx, 64, nz)));
 						ResourceKey<Biome> nKey = biomeSource.getNoiseBiome(climateSampler.sample(nx >> 2, (ny + 2) >> 2, nz >> 2))
 							.unwrapKey().orElseThrow();
-						boolean illegalClash = (FROZEN_SURFACE_BIOMES.contains(centerKey) && WARM_OR_HOT_BIOMES.contains(nKey))
-							|| (WARM_OR_HOT_BIOMES.contains(centerKey) && FROZEN_SURFACE_BIOMES.contains(nKey));
+						boolean illegalClash = (FROZEN_SURFACE_BIOMES.contains(centerKey) && SNOW_INCOMPATIBLE_BIOMES.contains(nKey))
+							|| (SNOW_INCOMPATIBLE_BIOMES.contains(centerKey) && FROZEN_SURFACE_BIOMES.contains(nKey));
 						assertFalse(
 							illegalClash,
-							() -> String.format("Unrealistic biome clash within 64 blocks at (%d,%d): %s next to %s",
+							() -> String.format("Unrealistic biome clash within 128 blocks at (%d,%d): %s next to %s",
 								nx, nz, centerKey.identifier(), nKey.identifier())
 						);
 					}
@@ -260,22 +285,65 @@ public class FlmcWorldgenTest {
 			}
 		}
 
-		assertTrue(totalLand > 5000);
+		assertTrue(totalLand > 10000);
 		double polarPct = 100.0 * polarCount / totalLand;
 		double coldPct = 100.0 * coldCount / totalLand;
 		double tempPct = 100.0 * temperateCount / totalLand;
 		double warmPct = 100.0 * warmCount / totalLand;
 		double hotPct = 100.0 * hotCount / totalLand;
+		double snowLandPct = 100.0 * snowyLandCount / totalLand;
 		System.out.printf(
-			"[FLMC v1.0.3 Climate Proportions] Polar=%.1f%%, Boreal=%.1f%%, Temperate=%.1f%%, Warm=%.1f%%, Hot=%.1f%%%n",
-			polarPct, coldPct, tempPct, warmPct, hotPct
+			"[FLMC v1.0.4 Climate Proportions] Polar=%.1f%% (snowLand=%.1f%%), Boreal=%.1f%%, Temperate=%.1f%%, Warm=%.1f%%, Hot=%.1f%%%n",
+			polarPct, snowLandPct, coldPct, tempPct, warmPct, hotPct
 		);
-		assertTrue(polarPct >= 4.0 && polarPct <= 24.0, "Expected balanced Polar winter proportion (4..24%), got " + polarPct + "%");
+		assertTrue(snowLandPct <= 18.0, "Snowy surface biomes should stay rare polar winter (<18%), got " + snowLandPct + "%");
+		assertTrue(polarPct >= 3.0 && polarPct <= 20.0, "Expected balanced Polar winter proportion (3..20%), got " + polarPct + "%");
 		assertTrue(coldPct >= 12.0 && coldPct <= 32.0, "Expected balanced Boreal proportion (12..32%), got " + coldPct + "%");
-		assertTrue(tempPct >= 25.0 && tempPct <= 48.0, "Expected Temperate heartland majority (25..48%), got " + tempPct + "%");
+		assertTrue(tempPct >= 28.0 && tempPct <= 52.0, "Expected Temperate heartland majority (28..52%), got " + tempPct + "%");
 		assertTrue(warmPct >= 12.0 && warmPct <= 32.0, "Expected balanced Warm proportion (12..32%), got " + warmPct + "%");
-		assertTrue(hotPct >= 4.0 && hotPct <= 24.0, "Expected balanced Hot arid proportion (4..24%), got " + hotPct + "%");
+		assertTrue(hotPct >= 3.0 && hotPct <= 20.0, "Expected balanced Hot arid proportion (3..20%), got " + hotPct + "%");
 		assertTrue(temperateCount > polarCount && temperateCount > hotCount, "Temperate zone should form the balanced geographic majority");
+	}
+
+	@Test
+	void testTopographyDistributionLowlandsDominateOverRareMountains() {
+		Registry<DensityFunction> dfReg = worldRegistries.lookupOrThrow(Registries.DENSITY_FUNCTION);
+		SamplerContext ctx = SamplerContext.EMPTY_UNCACHED;
+		DensitySamplerSet samplers = randomState.samplersWithContext(ctx);
+		DensitySampler.Bound elevSampler = samplers.get(dfReg.getValueOrThrow(ResourceKey.create(Registries.DENSITY_FUNCTION, FlmcMod.id("surface_elevation"))));
+
+		int lowlandAndRollingHills = 0; // Y in [63.5 .. 96.0]
+		int uplandFoothills = 0;        // Y in (96.0 .. 130.0]
+		int highMountains = 0;          // Y > 130.0
+		int totalLand = 0;
+
+		for (int x = -16000; x <= 16000; x += 96) {
+			for (int z = -16000; z <= 16000; z += 96) {
+				float elev = elevSampler.sampleValue(x, 64, z);
+				if (elev < 63.5f) {
+					continue;
+				}
+				totalLand++;
+				if (elev <= 96.0f) {
+					lowlandAndRollingHills++;
+				} else if (elev <= 130.0f) {
+					uplandFoothills++;
+				} else {
+					highMountains++;
+				}
+			}
+		}
+
+		assertTrue(totalLand > 10000);
+		double lowlandPct = 100.0 * lowlandAndRollingHills / totalLand;
+		double uplandPct = 100.0 * uplandFoothills / totalLand;
+		double mountainPct = 100.0 * highMountains / totalLand;
+		System.out.printf(
+			"[FLMC v1.0.4 Topography] Lowlands/RollingHills=%.1f%%, UplandFoothills=%.1f%%, HighMountains=%.1f%%%n",
+			lowlandPct, uplandPct, mountainPct
+		);
+		assertTrue(lowlandPct >= 65.0, "Expected spacious plains & rolling hills (>=65% of land), got " + lowlandPct + "%");
+		assertTrue(mountainPct >= 1.5 && mountainPct <= 14.0, "High mountains should be rare landmarks (1.5..14% of land), got " + mountainPct + "%");
 	}
 
 	@Test
